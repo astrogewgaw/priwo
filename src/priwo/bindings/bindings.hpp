@@ -12,7 +12,6 @@ namespace priwo::bindings {
 
 void BindBits(nanobind::module_& m);
 void BindGmrt(nanobind::module_& m);
-void BindGuppi(nanobind::module_& m);
 void BindPresto(nanobind::module_& m);
 void BindSigproc(nanobind::module_& m);
 void BindSpotlight(nanobind::module_& m);

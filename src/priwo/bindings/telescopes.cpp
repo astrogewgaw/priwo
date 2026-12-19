@@ -1,6 +1,7 @@
 // Copyright 2026 The priwo Authors
 //
-// Python bindings for telescope raw-data formats: GMRT, GUPPI and SPOTLIGHT.
+// Python bindings for telescope formats: GMRT raw data and headers, and
+// SPOTLIGHT headers.
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
@@ -9,10 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <utility>
-#include <vector>
 
 #include "priwo/base/file.hpp"
 #include "priwo/base/record.hpp"
@@ -20,7 +19,6 @@
 #include "priwo/bindings/convert.hpp"
 #include "priwo/gmrt/header.hpp"
 #include "priwo/gmrt/raw.hpp"
-#include "priwo/guppi/raw.hpp"
 #include "priwo/spotlight/header.hpp"
 
 namespace nb = nanobind;
@@ -49,23 +47,6 @@ nb::tuple ReadGmrtRaw(const std::filesystem::path& path,
 void WriteGmrtRaw(nb::handle /*meta*/, nb::handle /*data*/,
                   const std::filesystem::path& path, gmrt::HeaderKind kind) {
   ThrowIfError(gmrt::WriteRaw(path, Record(), ArrayView(), kind));
-}
-
-nb::list ReadGuppi(const std::filesystem::path& path) {
-  const std::vector<guppi::Block> blocks = ValueOrThrow(guppi::ReadGuppi(path));
-  nb::list out;
-  for (const guppi::Block& block : blocks) {
-    OwnedBuffer buffer(block.data.size() * sizeof(float));
-    if (!block.data.empty()) {
-      std::memcpy(buffer.bytes().data(), block.data.data(),
-                  block.data.size() * sizeof(float));
-    }
-    OutputArray data = std::move(buffer).Release(
-        DType::kComplex64, {block.nchans, block.nsamples, 2},
-        {static_cast<std::int64_t>(block.nsamples * 2), 2, 1});
-    out.append(nb::make_tuple(RecordToDict(block.header), data));
-  }
-  return out;
 }
 
 }  // namespace
@@ -189,34 +170,6 @@ Raises:
     NotImplementedError: Always.)");
 }
 
-void BindGuppi(nb::module_& m) {
-  m.def("readguppi", &ReadGuppi, nb::arg("path"),
-        R"(Reads a GUPPI raw voltage file.
-
-Args:
-    path: Path to the file.
-
-Returns:
-    One (header, data) pair per block. data is complex64 with shape
-    (nchans, nsamples, 2): one complex value per polarisation.
-
-Raises:
-    TypeError: If path is not a path.
-    ValueError: If a header card is invalid, or the data is not 8-bit with
-        4 polarisation values.
-    OSError: If the file cannot be read.)");
-  m.def(
-      "writeguppi",
-      [](nb::handle /*guppi*/, const std::filesystem::path& path) {
-        ThrowIfError(guppi::WriteGuppi(path, {}));
-      },
-      nb::arg("guppi"), nb::arg("path"),
-      R"(Writes a GUPPI raw file. Not supported yet.
-
-Raises:
-    NotImplementedError: Always.)");
-}
-
 void BindSpotlight(nb::module_& m) {
   m.def(
       "readspotlighthdr",
@@ -244,27 +197,6 @@ Raises:
       },
       nb::arg("meta"), nb::arg("path"),
       R"(Writes a SPOTLIGHT header. Not supported yet.
-
-Raises:
-    NotImplementedError: Always.)");
-  m.def(
-      "readspotlight",
-      [](const std::filesystem::path& path) {
-        ThrowIfError(spotlight::ReadRaw(path));
-      },
-      nb::arg("path"),
-      R"(Reads SPOTLIGHT raw data. Not supported yet.
-
-Raises:
-    NotImplementedError: Always.)");
-  m.def(
-      "writespotlight",
-      [](nb::handle /*meta*/, nb::handle /*data*/,
-         const std::filesystem::path& path) {
-        ThrowIfError(spotlight::WriteRaw(path, Record(), ArrayView()));
-      },
-      nb::arg("meta"), nb::arg("data"), nb::arg("path"),
-      R"(Writes SPOTLIGHT raw data. Not supported yet.
 
 Raises:
     NotImplementedError: Always.)");

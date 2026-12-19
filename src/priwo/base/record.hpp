@@ -1,7 +1,7 @@
 // Copyright 2026 The priwo Authors
 //
 // An ordered set of named values of mixed types, for text headers whose
-// fields map directly to a Python dict (GMRT, SPOTLIGHT, GUPPI).
+// fields map directly to a Python dict (GMRT, SPOTLIGHT).
 
 #ifndef PRIWO_BASE_RECORD_HPP_
 #define PRIWO_BASE_RECORD_HPP_

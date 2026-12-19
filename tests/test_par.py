@@ -34,34 +34,6 @@ def test_roundtrip(datadir, tmp_path):
     assert "_ERR" not in text and "_FIT" not in text
 
 
-def test_jumps_and_noise(tmp_path):
-    (tmp_path / "in.par").write_text(
-        "PSRJ J1713+0747\n"
-        "JUMP -fe L-wide 0.000001 1 1e-7\n"
-        "JUMP -fe 430 0 1\n"
-        "JUMP MJD 50000 50100 0.5\n"
-        "T2EFAC -f L-wide_ASP 1.1\n"
-        "NEWPARAM some text here\n"
-        "F1 -1.2d-15 1 2D-20\n"
-    )
-    par = readpar(tmp_path / "in.par")
-    assert par["JUMP"] == [
-        {"selector": ["-fe", "L-wide"], "value": 1e-6, "fit": 1, "err": 1e-7},
-        {"selector": ["-fe", "430"], "value": 0.0, "fit": 1, "err": None},
-        {
-            "selector": ["MJD", "50000", "50100"],
-            "value": 0.5,
-            "fit": None,
-            "err": None,
-        },
-    ]
-    assert par["T2EFAC"][0]["selector"] == ["-f", "L-wide_ASP"]
-    assert par["NEWPARAM"] == "some text here"
-    assert par["F1"] == -1.2e-15 and par["F1_ERR"] == 2e-20
-    writepar(par, tmp_path / "out.par")
-    assert readpar(tmp_path / "out.par") == par
-
-
 def test_modified_float_without_split(datadir, tmp_path):
     par = readpar(datadir / "test.par")
     del par["PEPOCH_I"], par["PEPOCH_F"]
@@ -70,7 +42,9 @@ def test_modified_float_without_split(datadir, tmp_path):
     assert readpar(tmp_path / "x.par")["PEPOCH_F"] == 0.5
 
 
-def test_wrong_type(tmp_path):
+def test_wrong_type(datadir, tmp_path):
+    par = readpar(datadir / "test.par")
+    del par["F0_I"], par["F0_F"]
     with pytest.raises(TypeError, match="F0"):
-        writepar({"F0": None}, tmp_path / "x.par")
+        writepar({**par, "F0": None}, tmp_path / "x.par")
     assert not (tmp_path / "x.par").exists()

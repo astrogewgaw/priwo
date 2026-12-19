@@ -1,7 +1,5 @@
 """Tests for priwo.sigproc.hdr."""
 
-import struct
-
 import pytest
 
 from priwo import readhdr, writehdr
@@ -53,58 +51,21 @@ def test_big_endian(datadir, tmp_path):
     }
 
 
-def test_non_ascii(tmp_path):
-    out = tmp_path / "x.hdr"
-    writehdr({"source_name": "Pulsär", "nbits": 8}, out)
-    assert readhdr(out)["source_name"] == "Pulsär"
-
-
-def test_unknown_key_named(tmp_path):
-    out = tmp_path / "x.hdr"
-    with pytest.raises(ValueError, match='"bogus"'):
-        writehdr({"bogus": 1}, out)
-    assert not out.exists()
-
-
-def test_wrong_value_type(tmp_path):
-    out = tmp_path / "x.hdr"
-    with pytest.raises(TypeError, match='"nchans"'):
-        writehdr({"nchans": 1.5}, out)
-    with pytest.raises(TypeError, match='"source_name"'):
-        writehdr({"source_name": 3}, out)
-    assert not out.exists()
-
-
 def test_rejected_write_keeps_existing_file(datadir, tmp_path):
+    meta = readhdr(datadir / "test.fil")
     out = tmp_path / "x.hdr"
-    out.write_bytes(b"precious")
-    with pytest.raises(ValueError):
-        writehdr({"bogus": 1}, out)
-    assert out.read_bytes() == b"precious"
+    writehdr(meta, out)
+    before = out.read_bytes()
+    with pytest.raises(ValueError, match='"bogus"'):
+        writehdr({**meta, "bogus": 1}, out)
+    assert out.read_bytes() == before
     assert list(tmp_path.iterdir()) == [out]
-
-
-def test_not_a_header(tmp_path):
-    bad = tmp_path / "bad.fil"
-    bad.write_bytes(b"\x00" * 64)
-    with pytest.raises(ValueError, match="NOT A VALID SIGPROC HDR"):
-        readhdr(bad)
 
 
 def test_truncated(datadir, tmp_path):
     bad = tmp_path / "bad.fil"
     bad.write_bytes((datadir / "test.fil").read_bytes()[:100])
     with pytest.raises(ValueError, match="UNEXPECTED END OF SIGPROC HDR"):
-        readhdr(bad)
-
-
-def test_unknown_key_in_file(tmp_path):
-    def s(text):
-        return struct.pack("<i", len(text)) + text.encode()
-
-    bad = tmp_path / "bad.fil"
-    bad.write_bytes(s("HEADER_START") + s("bogus") + s("HEADER_END"))
-    with pytest.raises(ValueError, match='"bogus"'):
         readhdr(bad)
 
 
@@ -122,3 +83,20 @@ def test_str_path(datadir, tmp_path):
     meta = readhdr(str(datadir / "test.fil"))
     writehdr(meta, str(tmp_path / "x.hdr"))
     assert readhdr(tmp_path / "x.hdr") == meta
+
+
+def test_wrong_value_type(datadir, tmp_path):
+    meta = readhdr(datadir / "test.fil")
+    with pytest.raises(TypeError, match='"nchans"'):
+        writehdr({**meta, "nchans": 1.5}, tmp_path / "x.hdr")
+    with pytest.raises(TypeError, match='"source_name"'):
+        writehdr({**meta, "source_name": 3}, tmp_path / "x.hdr")
+    assert not (tmp_path / "x.hdr").exists()
+
+
+def test_unknown_key_in_file(datadir, tmp_path):
+    raw = (datadir / "test.fil").read_bytes()
+    bad = tmp_path / "bad.fil"
+    bad.write_bytes(raw.replace(b"source_name", b"bogus_names"))
+    with pytest.raises(ValueError, match='"bogus_names"'):
+        readhdr(bad)

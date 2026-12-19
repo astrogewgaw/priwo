@@ -9,7 +9,6 @@
 #include <filesystem>
 #include <string_view>
 
-#include "priwo/base/array.hpp"
 #include "priwo/base/record.hpp"
 #include "priwo/base/status.hpp"
 
@@ -20,9 +19,6 @@ StatusOr<Record> ReadHeader(const std::filesystem::path& path);
 
 // Not supported yet.
 Status WriteHeader(const std::filesystem::path& path, const Record& header);
-Status ReadRaw(const std::filesystem::path& path);
-Status WriteRaw(const std::filesystem::path& path, const Record& header,
-                const ArrayView& data);
 
 }  // namespace priwo::spotlight
 

@@ -62,15 +62,16 @@ def test_mixing_rejected(datadir, tmp_path):
     assert not (tmp_path / "x.tim").exists()
 
 
-def test_unrecognised_line(tmp_path):
-    (tmp_path / "x.tim").write_text("this is not a toa\n")
+def test_unrecognised_line(datadir, tmp_path):
+    lines = (datadir / "toas_itoa.tim").read_text().splitlines()
+    lines[3] = "this is not a toa"
+    (tmp_path / "x.tim").write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="RECOGNISE"):
         readtoas(tmp_path / "x.tim")
 
 
-def test_odd_flags(tmp_path):
-    (tmp_path / "x.tim").write_text(
-        "FORMAT 1\nfile.ff 1400.0 55000.1 1.0 ao -fe\n"
-    )
+def test_odd_flags(datadir, tmp_path):
+    text = (datadir / "toas_tempo2.tim").read_text()
+    (tmp_path / "x.tim").write_text(text.replace("-to -0.839e-6", "-to", 1))
     with pytest.raises(ValueError, match="PAIRS"):
         readtoas(tmp_path / "x.tim")

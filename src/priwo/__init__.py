@@ -9,7 +9,7 @@ import sys
 from importlib import metadata
 
 from priwo import _priwo
-from priwo._priwo import bits, gmrt, guppi, presto, sigproc, spotlight, timing
+from priwo._priwo import bits, gmrt, presto, sigproc, spotlight, timing
 from priwo._priwo.presto import (
     readbpf,
     readdat,
@@ -34,7 +34,6 @@ from priwo._priwo.sigproc import (
 for _name in (
     "bits",
     "gmrt",
-    "guppi",
     "presto",
     "sigproc",
     "spotlight",
@@ -51,7 +50,6 @@ except metadata.PackageNotFoundError:  # pragma: no cover
 __all__ = [
     "bits",
     "gmrt",
-    "guppi",
     "presto",
     "readbpf",
     "readdat",

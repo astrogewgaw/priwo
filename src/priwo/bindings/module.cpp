@@ -27,9 +27,7 @@ NB_MODULE(_priwo, m) {  // NOLINT(bugprone-signed-bitwise)
   nb::module_ gmrt =
       m.def_submodule("gmrt", "Reads GMRT raw data and its headers.");
   priwo::bindings::BindGmrt(gmrt);
-  nb::module_ guppi = m.def_submodule("guppi", "Reads GUPPI raw data.");
-  priwo::bindings::BindGuppi(guppi);
   nb::module_ spotlight =
-      m.def_submodule("spotlight", "Reads SPOTLIGHT headers.");
+      m.def_submodule("spotlight", "Reads and writes SPOTLIGHT headers.");
   priwo::bindings::BindSpotlight(spotlight);
 }

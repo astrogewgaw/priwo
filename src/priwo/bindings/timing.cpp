@@ -208,6 +208,23 @@ void WriteToas(const nb::list& toas, const std::filesystem::path& path,
 
 // --- residuals ---------------------------------------------------------------
 
+// Converts an uncertainty back to microseconds, choosing among the doubles
+// nearest to seconds * 1e6 one that the reader maps back to exactly
+// `seconds`, so that a file read and written back is identical.
+double SecondsToMicroseconds(double seconds) {
+  const double guess = seconds / kMicro;
+  if (guess * kMicro == seconds) return guess;
+  double below = guess;
+  double above = guess;
+  for (int step = 0; step < 4; ++step) {
+    below = std::nextafter(below, -std::numeric_limits<double>::infinity());
+    above = std::nextafter(above, std::numeric_limits<double>::infinity());
+    if (below * kMicro == seconds) return below;
+    if (above * kMicro == seconds) return above;
+  }
+  return guess;
+}
+
 nb::dict ReadResiduals(const std::filesystem::path& path) {
   const timing::Residuals residuals = ValueOrThrow(timing::ReadResiduals(path));
   const std::size_t ntoas = residuals.NumToas();
@@ -283,10 +300,10 @@ void WriteResiduals(const nb::dict& res, const std::filesystem::path& path) {
   residuals.values.assign(ntoas * timing::kResidualColumns, 0.0);
   for (std::size_t j = 0; j < timing::kResidualColumns; ++j) {
     if (columns[j].size() != ntoas) continue;  // Optional and absent.
-    const double scale = j == 6 ? 1.0 / kMicro : 1.0;
     for (std::size_t i = 0; i < ntoas; ++i) {
+      const double value = columns[j].data()[i];
       residuals.values[i * timing::kResidualColumns + j] =
-          columns[j].data()[i] * scale;
+          j == 6 ? SecondsToMicroseconds(value) : value;
     }
   }
   ThrowIfError(timing::WriteResiduals(path, residuals));

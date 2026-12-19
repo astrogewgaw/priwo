@@ -33,7 +33,6 @@ add_library(
   ${PRIWO_DIR}/bits/bits.cpp
   ${PRIWO_DIR}/gmrt/header.cpp
   ${PRIWO_DIR}/gmrt/raw.cpp
-  ${PRIWO_DIR}/guppi/raw.cpp
   ${PRIWO_DIR}/presto/bestprof.cpp
   ${PRIWO_DIR}/presto/inf.cpp
   ${PRIWO_DIR}/presto/pfd.cpp

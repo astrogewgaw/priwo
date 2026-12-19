@@ -44,17 +44,18 @@ def test_onoffs(datadir):
     assert meta["onoffs"] == [[0, 14], [15, 15]]
 
 
-def test_unknown_label(tmp_path):
-    (tmp_path / "x.inf").write_text(
-        " Bogus label = 3\n Any additional notes:\n"
-    )
-    with pytest.raises(ValueError, match="UNKNOWN KEY"):
-        readinf(tmp_path / "x.inf")
-
-
 def test_missing_key(datadir, tmp_path):
     meta = readinf(datadir / "test_radio.inf")
     del meta["dm"]
     with pytest.raises(ValueError, match="'dm'"):
         writeinf(meta, tmp_path / "x.inf")
     assert not (tmp_path / "x.inf").exists()
+
+
+def test_unknown_label(datadir, tmp_path):
+    text = (datadir / "test_radio.inf").read_text()
+    (tmp_path / "x.inf").write_text(
+        text.replace("Beam diameter", "Beam radius")
+    )
+    with pytest.raises(ValueError, match="UNKNOWN KEY"):
+        readinf(tmp_path / "x.inf")

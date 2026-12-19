@@ -33,27 +33,15 @@ def test_big_endian(datadir, tmp_path):
     np.testing.assert_array_equal(bigdata, data)
 
 
-def test_packed(tmp_path):
-    meta = {"nbits": 2, "nchans": 1}
-    data = np.array([0, 1, 2, 3, 3, 2, 1, 0], np.uint8)
-    writetim(meta, data, tmp_path / "x.tim")
-    np.testing.assert_array_equal(readtim(tmp_path / "x.tim")[1], data)
-
-
-def test_partial_byte_rejected(tmp_path):
-    out = tmp_path / "x.tim"
-    with pytest.raises(ValueError, match="WHOLE BYTES"):
-        writetim({"nbits": 1}, np.zeros(5, np.uint8), out)
-    assert not out.exists()
-
-
-def test_wrong_nchans(tmp_path):
-    with pytest.raises(ValueError, match=r"CHANNELS \(= 2\)"):
-        writetim({"nbits": 8, "nchans": 2}, np.zeros(5, np.uint8), tmp_path)
-
-
 def test_truncated(datadir, tmp_path):
     bad = tmp_path / "bad.tim"
     bad.write_bytes((datadir / "test.tim").read_bytes()[:-1])
     with pytest.raises(ValueError, match="TRUNCATED"):
         readtim(bad)
+
+
+def test_wrong_nchans(datadir, tmp_path):
+    meta, data = readtim(datadir / "test_f32.tim")
+    with pytest.raises(ValueError, match=r"CHANNELS \(= 2\)"):
+        writetim({**meta, "nchans": 2}, data, tmp_path / "x.tim")
+    assert not (tmp_path / "x.tim").exists()

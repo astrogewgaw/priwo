@@ -182,15 +182,4 @@ Status WriteHeader(const std::filesystem::path& /*path*/,
       "WRITING SPOTLIGHT HEADERS IS NOT SUPPORTED. ABORT.");
 }
 
-Status ReadRaw(const std::filesystem::path& /*path*/) {
-  return UnimplementedError(
-      "READING SPOTLIGHT RAW DATA IS NOT SUPPORTED. ABORT.");
-}
-
-Status WriteRaw(const std::filesystem::path& /*path*/, const Record& /*header*/,
-                const ArrayView& /*data*/) {
-  return UnimplementedError(
-      "WRITING SPOTLIGHT RAW DATA IS NOT SUPPORTED. ABORT.");
-}
-
 }  // namespace priwo::spotlight

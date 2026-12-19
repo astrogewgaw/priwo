@@ -1,54 +1,153 @@
-# priwo
+<div style="font-family:JetBrainsMono Nerd Font">
+<div align="center">
+<img
+    alt="priwo: I/O for common pulsar data formats."
+    src=https://raw.githubusercontent.com/astrogewgaw/logos/main/rasters/priwo.png
+/>
+</div>
+<br/>
 
-I/O for common pulsar data formats: a Python package whose parsing is
-implemented in C++ and bound with nanobind.
+![License][license-badge]
+![Version][version-badge]
+![Python versions][pyversions-badge]
 
-priwo reads and writes:
+![Tests][tests-badge]
+[![Documentation Status][docs-badge]][docs]
 
-| Software | Formats |
-| -------- | ------- |
-| [SIGPROC](https://sigproc.sourceforge.net) | headers, filterbank (`*.fil`), time series (`*.tim`) |
-| [PRESTO](https://github.com/scottransom/presto) | infodata (`*.inf`), time series (`*.dat`), FFTs (`*.fft`), folded data (`*.pfd`), best profiles (`*.bestprof`) |
-| [TEMPO](https://tempo.sourceforge.net) / [TEMPO2](https://bitbucket.org/psrsoft/tempo2) | par files, polycos (`*.polycos`), TOAs (TEMPO2, Princeton, Parkes and ITOA), residuals (`resid2.tmp`) |
-| Telescopes | GMRT raw data and headers, GUPPI raw data, SPOTLIGHT headers (read only) |
+![Stars][stars-badge]
+![Downloads][dm-badge]
+[![Issues][issues-badge]][issues]
 
-Its API is deliberately low-level: one `read*` and one `write*` function per
-format, which return and take plain Python data (a `dict` of metadata, plus a
-NumPy array where the format holds data). Reading a file and writing it back
-gives a byte-identical file wherever the format allows it.
+[![Gitmoji][gitmoji-badge]][gitmoji]
+[![Ruff][ruff-badge]][ruff]
+
+<div align="justify">
+
+<h2>What is this?</h2>
+
+[**`priwo`**][priwo] is a library that allows you to read in and write out
+pulsar data from the following data formats:
+
+- [**`SIGPROC`**][sigproc] headers,
+- [**`SIGPROC`**][sigproc] filterbank (`*.fil`) files,
+- [**`SIGPROC`**][sigproc] time series (`*.tim`) files,
+- [**`PRESTO`**][presto] infodata (`*.inf`) files,
+- [**`PRESTO`**][presto] time series (`*.dat`) files,
+- [**`PRESTO`**][presto] FFT (`*.fft`) files,
+- [**`PRESTO`**][presto] folded data (`*.pfd`) files,
+- [**`PRESTO`**][presto] best pulse profile (`*.bestprof`) files,
+- [**`TEMPO`**][tempo]/[**`TEMPO2`**][tempo2] pulsar ephemeris (`*.par`) files,
+- [**`TEMPO`**][tempo] polynomial ephemerides (`*.polycos`) files,
+- [**`TEMPO`**][tempo]/[**`TEMPO2`**][tempo2] times of arrival, in the
+  `TEMPO2`, Princeton, Parkes and ITOA formats,
+- [**`TEMPO`**][tempo] binary timing residuals (`resid2.tmp`).
+
+It can also read raw data and headers from the [**GMRT**][gmrt], and beam
+headers from [**`SPOTLIGHT`**][spotlight].
+
+`priwo`'s API is deliberately _low-level_: each function in `priwo` deals with a
+single file format and takes/returns a Python dictionary, along with a NumPy
+array for formats that hold data. This allows users to design arbitrary
+high-level APIs on top of `priwo`'s functionality. Reading a file and writing it
+back gives a byte-identical file wherever the format allows it. This is unlike
+most other contemporary libraries, such as [**`your`**][your]. `your` (to which
+this library has been frequently compared to) provides a high-level API for
+reading in pulsar data, while also providing modules to help process and analyze
+it, which makes the number of dependencies it uses a bit high. On the other
+hand, `priwo` has just a single dependency: [**`numpy`**][numpy]. This makes it
+an ideal choice to drop into your projects, without worrying about
+[**dependency hell**][dependency_hell].
+
+Every format is parsed in C++, and bound to Python with
+[**`nanobind`**][nanobind][^1]. The C++ code follows the
+[**Google C++ Style Guide**][google-style], and sits right next to the Python
+package, in [`src/priwo`](src/priwo).
 
 ```python
 import priwo
-from priwo.timing import readtoas
+from priwo.timing import readpar, readtoas
 
 meta, data = priwo.readfil("observation.fil")  # data: (nchans, nsamples)
 priwo.writefil(meta, data, "copy.fil")
 
-toas = readtoas("J1713+0747.tim")  # format recognised per line
+par = readpar("J0437-4715.par")
+toas = readtoas("J0437-4715.tim")  # the format is recognised line by line
 ```
 
-## Installation
+`priwo` is well-tested (via [**`pytest`**][pytest]) and actively maintained. No
+major changes to the API are expected before `v0.1.0`. Support for many more
+formats, such as [`PSRFITS`][psrfits], is on the way. If you find a bug, feel
+free to open an [issue][issues]. If you would like to suggest support for any
+data format(s) I have missed, suggest a feature, or just chat, feel free to jump
+into the [discussions][discussions].
+
+<h2>Installing</h2>
+
+Installing `priwo` is as easy as:
+
+```bash
+pip install priwo
+```
+
+Installing from source builds the C++ extension with [**`CMake`**][cmake],
+[**`scikit-build-core`**][scikit-build-core] and `nanobind`, so it needs a
+compiler that supports C++20. If [**OpenMP**][openmp] is available, it is used
+to unpack 1, 2 and 4-bit data in parallel:
 
 ```bash
 pip install .
 ```
 
-This builds the C++ extension with CMake, scikit-build-core and nanobind; a
-C++20 compiler is needed. OpenMP is used for bit unpacking when it is found.
+<h2>Developing</h2>
 
-## Development
+The development tasks are run with [**`just`**][just]:
 
 ```bash
-just install   # editable install; C++ changes rebuild on import
-just test      # tests (pytest)
-just lint      # clang-format, cpplint, clang-tidy, ruff (Google style)
+just install   # Editable install; C++ changes are rebuilt on import.
+just test      # Run the tests.
+just lint      # Check style: clang-format, cpplint, clang-tidy and ruff.
+just fmt       # Format the C++ and Python code in place.
 ```
 
-The C++ code, headers and bindings all live in `src/priwo/`. The core follows
-the Google C++ Style Guide and reports errors with `Status`/`StatusOr` instead
-of exceptions; the nanobind layer (`src/priwo/bindings`) turns them into
-Python exceptions. See `CLAUDE.md` for the conventions.
+<br/>
 
-## License
+[^1]:
+    [**`nanobind`**][nanobind] is only needed to build `priwo`, not to use it.
+    The wheels contain a single compiled module, built against Python's stable
+    ABI.
 
-See [`LICENSE`](LICENSE).
+</div>
+
+[numpy]: https://numpy.org
+[gitmoji]: https://gitmoji.dev
+[cmake]: https://cmake.org
+[openmp]: https://www.openmp.org
+[pytest]: https://pytest.org
+[just]: https://github.com/casey/just
+[ruff]: https://github.com/astral-sh/ruff
+[tempo]: https://tempo.sourceforge.net
+[gmrt]: https://www.gmrt.ncra.tifr.res.in
+[sigproc]: http://sigproc.sourceforge.net
+[tempo2]: https://bitbucket.org/psrsoft/tempo2
+[nanobind]: https://github.com/wjakob/nanobind
+[priwo]: https://github.com/astrogewgaw/priwo
+[docs]: https://priwo.readthedocs.io/en/latest
+[presto]: https://github.com/scottransom/presto
+[your]: https://github.com/thepetabyteproject/your
+[issues]: https://github.com/astrogewgaw/priwo/issues
+[spotlight]: https://spotlight.ncra.tifr.res.in
+[google-style]: https://google.github.io/styleguide/cppguide.html
+[discussions]: https://github.com/astrogewgaw/priwo/discussions
+[scikit-build-core]: https://github.com/scikit-build/scikit-build-core
+[dependency_hell]: https://en.wikipedia.org/wiki/Dependency_hell
+[psrfits]: https://www.atnf.csiro.au/research/pulsar/psrfits_definition/Psrfits.html
+[dm-badge]: https://img.shields.io/pypi/dm/priwo?style=for-the-badge
+[version-badge]: https://img.shields.io/pypi/v/priwo?style=for-the-badge
+[stars-badge]: https://img.shields.io/github/stars/astrogewgaw/priwo?style=for-the-badge
+[pyversions-badge]: https://img.shields.io/pypi/pyversions/priwo.svg?style=for-the-badge
+[issues-badge]: https://img.shields.io/github/issues/astrogewgaw/priwo?style=for-the-badge
+[license-badge]: https://img.shields.io/github/license/astrogewgaw/priwo?style=for-the-badge
+[ruff-badge]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=for-the-badge
+[docs-badge]: https://readthedocs.org/projects/priwo/badge/?version=latest&style=for-the-badge
+[gitmoji-badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
+[tests-badge]: https://img.shields.io/github/actions/workflow/status/astrogewgaw/priwo/test.yml?branch=main&style=for-the-badge
