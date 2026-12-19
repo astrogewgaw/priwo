@@ -1,56 +1,52 @@
-"""
-R/W PRESTO dedispersed time series (*.dat) files.
-"""
+"""Reads and writes PRESTO time series (`*.dat`) files.
 
-from pathlib import Path
+The metadata is read from, and written to, the `.inf` file with the same
+stem.
+"""
 
 import numpy as np
 
-from priwo.presto.inf import readinf, writeinf
-from priwo.typing import BinaryFile
+from priwo import _core
+from priwo._paths import Path, checkpath
 
 
-def readdat(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
+def readdat(fn: Path) -> tuple[dict, np.ndarray]:
+    """Reads a PRESTO time series file and its `.inf` file.
+
+    Args:
+        fn: Path to the `.dat` file.
+
+    Returns:
+        The `.inf` metadata (see `readinf`) and the float32 data.
+
+    Raises:
+        TypeError: If `fn` is not a path.
+        ValueError: If the data is truncated, its length does not match
+            `nsamples` from the `.inf` file, or the `.inf` file is invalid.
+        OSError: If a file cannot be read.
     """
-    Read in a PRESTO time series (*.dat) file.
+    return _core.readdat(checkpath(fn))
+
+
+def writedat(meta: dict, data: np.ndarray, fn: Path) -> None:
+    """Writes a PRESTO time series file and its `.inf` file.
+
+    The data is cast to little-endian float32. Both files are validated before
+    either is written, and each is written atomically.
+
+    Args:
+        meta: The `.inf` metadata, as returned by `readdat`.
+        data: A 1-D array with `nsamples` values.
+        fn: Path of the `.dat` file to write.
+
+    Raises:
+        TypeError: If `fn` is not a path, or a value has the wrong type.
+        ValueError: If `data` is not 1-D or has the wrong length, or
+            `meta` is not valid `.inf` metadata.
+        OSError: If a file cannot be written.
     """
-
-    def read(f: BinaryFile) -> tuple[dict, np.ndarray]:
-        inffn = Path(f.name).with_suffix(".inf")
-        meta = readinf(inffn)
-        data = np.fromfile(f, dtype=np.float32)
-        return meta, data
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "rb") as f:
-            return read(f)
-    elif isinstance(fn, BinaryFile):
-        return read(fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
-
-
-def writedat(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> None:
-    """
-    Write out a PRESTO time series (*.dat) file.
-    """
-
-    def write(meta: dict, data: np.ndarray, f: BinaryFile):
-        inffn = Path(f.name).with_suffix(".inf")
-        writeinf(meta, inffn)
-        data.tofile(f)
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "wb+") as f:
-            return write(meta, data, f)
-    elif isinstance(fn, BinaryFile):
-        return write(meta, data, fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
+    values = np.ascontiguousarray(data, dtype=np.float32)
+    _core.writedat(meta, values, checkpath(fn))
 
 
 __all__ = ["readdat", "writedat"]

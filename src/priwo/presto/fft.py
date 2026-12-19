@@ -1,56 +1,52 @@
-"""
-R/W PRESTO power spectrum (*.fft) files.
-"""
+"""Reads and writes PRESTO FFT (`*.fft`) files.
 
-from pathlib import Path
+The metadata is read from, and written to, the `.inf` file with the same
+stem.
+"""
 
 import numpy as np
 
-from priwo.presto.inf import readinf, writeinf
-from priwo.typing import BinaryFile
+from priwo import _core
+from priwo._paths import Path, checkpath
 
 
-def readfft(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
+def readfft(fn: Path) -> tuple[dict, np.ndarray]:
+    """Reads a PRESTO FFT file and its `.inf` file.
+
+    Args:
+        fn: Path to the `.fft` file.
+
+    Returns:
+        The `.inf` metadata (see `readinf`) and the complex64 data.
+
+    Raises:
+        TypeError: If `fn` is not a path.
+        ValueError: If the data is truncated, its length does not match
+            `nsamples // 2` from the `.inf` file, or the `.inf` file is invalid.
+        OSError: If a file cannot be read.
     """
-    Read in a PRESTO FFT (*.fft) file.
+    return _core.readfft(checkpath(fn))
+
+
+def writefft(meta: dict, data: np.ndarray, fn: Path) -> None:
+    """Writes a PRESTO FFT file and its `.inf` file.
+
+    The data is cast to little-endian complex64. Both files are validated before
+    either is written, and each is written atomically.
+
+    Args:
+        meta: The `.inf` metadata, as returned by `readfft`.
+        data: A 1-D array with `nsamples // 2` values.
+        fn: Path of the `.fft` file to write.
+
+    Raises:
+        TypeError: If `fn` is not a path, or a value has the wrong type.
+        ValueError: If `data` is not 1-D or has the wrong length, or
+            `meta` is not valid `.inf` metadata.
+        OSError: If a file cannot be written.
     """
-
-    def read(f: BinaryFile) -> tuple[dict, np.ndarray]:
-        inffn = Path(f.name).with_suffix(".inf")
-        meta = readinf(inffn)
-        data = np.fromfile(f, dtype=np.complex64)
-        return meta, data
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "rb") as f:
-            return read(f)
-    elif isinstance(fn, BinaryFile):
-        return read(fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
-
-
-def writefft(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile):
-    """
-    Write out a PRESTO FFT (*.fft) file.
-    """
-
-    def write(meta: dict, data: np.ndarray, f: BinaryFile):
-        inffn = Path(f.name).with_suffix(".inf")
-        writeinf(meta, inffn)
-        data.tofile(f)
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "wb+") as f:
-            return write(meta, data, f)
-    elif isinstance(fn, BinaryFile):
-        return write(meta, data, fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
+    values = np.ascontiguousarray(data, dtype=np.complex64)
+    _core.writefft(meta, values, checkpath(fn))
 
 
 __all__ = ["readfft", "writefft"]

@@ -33,8 +33,15 @@ add_library(
   cpp/priwo/base/status.cpp
   cpp/priwo/base/text.cpp
   cpp/priwo/bits/bits.cpp
+  cpp/priwo/presto/bestprof.cpp
+  cpp/priwo/presto/inf.cpp
+  cpp/priwo/presto/pfd.cpp
+  cpp/priwo/presto/series.cpp
   cpp/priwo/sigproc/data.cpp
-  cpp/priwo/sigproc/header.cpp)
+  cpp/priwo/sigproc/header.cpp
+  cpp/priwo/timing/polycos.cpp
+  cpp/priwo/timing/residuals.cpp
+  cpp/priwo/timing/toas.cpp)
 target_include_directories(priwo_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cpp)
 set_target_properties(priwo_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
@@ -72,7 +79,9 @@ if(SKBUILD OR PRIWO_BUILD_PYTHON)
     cpp/bindings/bits.cpp
     cpp/bindings/convert.cpp
     cpp/bindings/module.cpp
-    cpp/bindings/sigproc.cpp)
+    cpp/bindings/presto.cpp
+    cpp/bindings/sigproc.cpp
+    cpp/bindings/timing.cpp)
   target_link_libraries(_core PRIVATE priwo_core)
   install(TARGETS _core LIBRARY DESTINATION priwo)
 
@@ -103,6 +112,8 @@ if(PRIWO_BUILD_TESTS)
     cpp/priwo/base/status_test.cpp
     cpp/priwo/base/text_test.cpp
     cpp/priwo/bits/bits_test.cpp
+    cpp/priwo/presto/presto_test.cpp
+    cpp/priwo/timing/timing_test.cpp
     cpp/priwo/sigproc/header_test.cpp)
   target_link_libraries(priwo_tests PRIVATE priwo_core GTest::gtest_main)
   target_compile_definitions(

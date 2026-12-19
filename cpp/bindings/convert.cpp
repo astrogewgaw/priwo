@@ -108,6 +108,47 @@ OutputArray OwnedBuffer::Release(DType dtype, std::vector<std::size_t> shape,
                      ToDlpack(dtype));
 }
 
+nb::handle Require(const nb::dict& meta, const char* key) {
+  if (!meta.contains(key)) {
+    ThrowValueError(std::string("MISSING KEY \"") + key + "\". ABORT.");
+  }
+  return meta[key];
+}
+
+std::int64_t RequireInt(const nb::dict& meta, const char* key) {
+  nb::handle value = Require(meta, key);
+  std::int64_t integer = 0;
+  if (nb::isinstance<nb::float_>(value) || !nb::try_cast(value, integer)) {
+    ThrowTypeError(std::string("WRONG TYPE FOR KEY \"") + key + "\". ABORT.");
+  }
+  return integer;
+}
+
+double RequireDouble(const nb::dict& meta, const char* key) {
+  nb::handle value = Require(meta, key);
+  double number = 0.0;
+  if (nb::isinstance<nb::str>(value) || !nb::try_cast(value, number)) {
+    ThrowTypeError(std::string("WRONG TYPE FOR KEY \"") + key + "\". ABORT.");
+  }
+  return number;
+}
+
+std::string RequireString(const nb::dict& meta, const char* key) {
+  nb::handle value = Require(meta, key);
+  if (!nb::isinstance<nb::str>(value)) {
+    ThrowTypeError(std::string("WRONG TYPE FOR KEY \"") + key + "\". ABORT.");
+  }
+  return nb::cast<std::string>(value);
+}
+
+nb::dict RequireDict(const nb::dict& meta, const char* key) {
+  nb::handle value = Require(meta, key);
+  if (!nb::isinstance<nb::dict>(value)) {
+    ThrowTypeError(std::string("WRONG TYPE FOR KEY \"") + key + "\". ABORT.");
+  }
+  return nb::borrow<nb::dict>(value);
+}
+
 std::string GetString(const nb::dict& meta, const char* key,
                       const char* fallback) {
   if (!meta.contains(key)) return fallback;

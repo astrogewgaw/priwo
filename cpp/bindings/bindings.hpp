@@ -10,7 +10,9 @@
 namespace priwo::bindings {
 
 void BindBits(nanobind::module_& m);
+void BindPresto(nanobind::module_& m);
 void BindSigproc(nanobind::module_& m);
+void BindTiming(nanobind::module_& m);
 
 }  // namespace priwo::bindings
 

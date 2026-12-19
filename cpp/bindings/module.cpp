@@ -10,5 +10,7 @@
 NB_MODULE(_core, m) {  // NOLINT(bugprone-signed-bitwise)
   m.doc() = "C++ backend of priwo. Use the functions in priwo instead.";
   priwo::bindings::BindBits(m);
+  priwo::bindings::BindPresto(m);
   priwo::bindings::BindSigproc(m);
+  priwo::bindings::BindTiming(m);
 }

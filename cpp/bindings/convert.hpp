@@ -62,6 +62,14 @@ class OwnedBuffer {
   std::size_t size_;
 };
 
+// Typed access to required dict entries. A missing key raises ValueError
+// and a value of the wrong type raises TypeError, both naming the key.
+nanobind::handle Require(const nanobind::dict& meta, const char* key);
+std::int64_t RequireInt(const nanobind::dict& meta, const char* key);
+double RequireDouble(const nanobind::dict& meta, const char* key);
+std::string RequireString(const nanobind::dict& meta, const char* key);
+nanobind::dict RequireDict(const nanobind::dict& meta, const char* key);
+
 // Reads `meta[key]` as a string, or returns `fallback` if it is missing.
 std::string GetString(const nanobind::dict& meta, const char* key,
                       const char* fallback);
