@@ -1,110 +1,45 @@
-"""
-R/W SIGPROC time series (*.tim) files.
-"""
-
-from pathlib import Path
-from typing import cast
+"""Reads and writes SIGPROC time series (`*.tim`) files."""
 
 import numpy as np
-from numpy.typing import NDArray
 
-from priwo.bits import pack, unpack
-from priwo.sigproc.hdr import readhdr, writehdr
-from priwo.typing import BinaryFile
+from priwo import _core
+from priwo._paths import Path, checkpath, native
 
 
-def readtim(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
+def readtim(fn: Path) -> tuple[dict, np.ndarray]:
+    """Reads a SIGPROC time series file.
+
+    Args:
+        fn: Path to the file.
+
+    Returns:
+        The header (see `readhdr`) and the 1-D data, in native byte order.
+
+    Raises:
+        TypeError: If `fn` is not a path.
+        ValueError: If the header is invalid or the data is truncated.
+        OSError: If the file cannot be read.
     """
-    Read in a SIGPROC time series (*.tim) file.
+    return _core.readtim(checkpath(fn))
+
+
+def writetim(meta: dict, data: np.ndarray, fn: Path) -> None:
+    """Writes a SIGPROC time series file.
+
+    The file is written atomically: on any error, nothing is left at `fn`.
+
+    Args:
+        meta: Header fields, as returned by `readtim`.
+        data: 1-D array with the dtype that `nbits` and `signed` imply.
+        fn: Path of the file to write.
+
+    Raises:
+        TypeError: If `fn` is not a path, or `data` has the wrong dtype.
+        ValueError: If `data` is empty or not 1-D, `meta["nchans"]` is not 1,
+            or a value does not fit in `nbits`.
+        OSError: If the file cannot be written.
     """
-
-    def read(f: BinaryFile) -> tuple[dict, np.ndarray]:
-        meta = readhdr(f)
-        nbits = meta["nbits"]
-        endian = meta["endian"]
-        dtype = np.dtype(
-            {
-                1: np.uint8,
-                2: np.uint8,
-                4: np.uint8,
-                32: np.float32,
-                64: np.float64,
-                8: np.int8 if meta.get("signed", False) else np.uint8,
-                16: np.int16 if meta.get("signed", False) else np.uint16,
-            }[nbits]
-        )
-        data = np.fromfile(f, dtype=dtype.newbyteorder(endian))
-        return meta, unpack(
-            cast(NDArray[np.uint8], data),
-            nbits=nbits,
-            parallel=True,
-            bitorder="little",
-        ) if nbits in [1, 2, 4] else data
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "rb") as f:
-            return read(f)
-    elif isinstance(fn, BinaryFile):
-        return read(fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
-
-
-def writetim(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> None:
-    """
-    Write out a SIGPROC time series (*.tim) file.
-    """
-
-    def write(meta: dict, data: np.ndarray, f: BinaryFile) -> None:
-        if data.size == 0:
-            raise ValueError("NO DATA TO WRITE. ABORT.")
-        if data.ndim != 1:
-            raise ValueError("DATA OF WRONG SHAPE. ABORT.")
-        if (nf := meta.get("nchans", 1)) != 1:
-            raise ValueError(f"METADATA HAS WRONG NUMBER OF CHANNELS (= {nf}). ABORT.")
-
-        nbits = meta["nbits"]
-        endian = meta["endian"]
-        if (
-            data.dtype.newbyteorder("=")
-            != (
-                {
-                    1: np.uint8,
-                    2: np.uint8,
-                    4: np.uint8,
-                    32: np.float32,
-                    64: np.float64,
-                    8: np.int8 if meta.get("signed", False) else np.uint8,
-                    16: np.int16 if meta.get("signed", False) else np.uint16,
-                }[nbits]
-            )
-        ):
-            raise TypeError("DATA OF WRONG TYPE. ABORT.")
-        writehdr(meta, f)
-        f.write(
-            (
-                pack(
-                    cast(NDArray[np.uint8], data),
-                    nbits=nbits,
-                    parallel=True,
-                    bitorder="little",
-                )
-                if nbits in [1, 2, 4]
-                else data.astype(data.dtype.newbyteorder(endian), copy=False)
-            ).tobytes()
-        )
-
-    if isinstance(fn, (str, Path)):
-        fn = Path(fn)
-        with open(fn, "wb+") as f:
-            return write(meta, data, f)
-    elif isinstance(fn, BinaryFile):
-        return write(meta, data, fn)
-    else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
-        raise TypeError(msg)
+    _core.writetim(meta, native(data), checkpath(fn))
 
 
 __all__ = ["readtim", "writetim"]

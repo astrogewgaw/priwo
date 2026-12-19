@@ -1,6 +1,4 @@
-"""
-R/W pulsar data from formats used by the SIGPROC package.
-"""
+"""Reads and writes the formats defined by SIGPROC."""
 
 from priwo.sigproc.fil import readfil, writefil
 from priwo.sigproc.hdr import readhdr, writehdr

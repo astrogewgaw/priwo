@@ -1,10 +1,10 @@
-"""
-I/O for common pulsar data formats.
-"""
+"""I/O for common pulsar data formats."""
 
+from beartype import BeartypeConf
 from beartype.claw import beartype_this_package
 
-beartype_this_package()
+# Wrong argument types raise TypeError, like the rest of priwo.
+beartype_this_package(conf=BeartypeConf(violation_type=TypeError))
 
 from priwo.presto import (
     readbpf,
@@ -18,7 +18,14 @@ from priwo.presto import (
     writeinf,
     writepfd,
 )
-from priwo.sigproc import readfil, readhdr, readtim, writefil, writehdr, writetim
+from priwo.sigproc import (
+    readfil,
+    readhdr,
+    readtim,
+    writefil,
+    writehdr,
+    writetim,
+)
 
 __all__ = [
     "readbpf",
