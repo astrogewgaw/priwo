@@ -1,12 +1,16 @@
-"""I/O for common pulsar data formats."""
+"""I/O for common pulsar data formats.
 
-from beartype import BeartypeConf
-from beartype.claw import beartype_this_package
+Every format is implemented in C++ (see the sources next to this file) and
+bound to Python with nanobind in the `priwo._priwo` extension module. This
+file only re-exports it, so that `import priwo.timing` and similar work.
+"""
 
-# Wrong argument types raise TypeError, like the rest of priwo.
-beartype_this_package(conf=BeartypeConf(violation_type=TypeError))
+import sys
+from importlib import metadata
 
-from priwo.presto import (
+from priwo import _priwo
+from priwo._priwo import bits, gmrt, guppi, presto, sigproc, spotlight, timing
+from priwo._priwo.presto import (
     readbpf,
     readdat,
     readfft,
@@ -18,7 +22,7 @@ from priwo.presto import (
     writeinf,
     writepfd,
 )
-from priwo.sigproc import (
+from priwo._priwo.sigproc import (
     readfil,
     readhdr,
     readtim,
@@ -27,7 +31,28 @@ from priwo.sigproc import (
     writetim,
 )
 
+for _name in (
+    "bits",
+    "gmrt",
+    "guppi",
+    "presto",
+    "sigproc",
+    "spotlight",
+    "timing",
+):
+    sys.modules[f"{__name__}.{_name}"] = getattr(_priwo, _name)
+del _name
+
+try:
+    __version__ = metadata.version("priwo")
+except metadata.PackageNotFoundError:  # pragma: no cover
+    __version__ = "unknown"
+
 __all__ = [
+    "bits",
+    "gmrt",
+    "guppi",
+    "presto",
     "readbpf",
     "readdat",
     "readfft",
@@ -36,6 +61,9 @@ __all__ = [
     "readinf",
     "readpfd",
     "readtim",
+    "sigproc",
+    "spotlight",
+    "timing",
     "writebpf",
     "writedat",
     "writefft",

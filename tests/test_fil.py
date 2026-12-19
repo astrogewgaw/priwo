@@ -4,9 +4,14 @@ import filecmp
 
 import numpy as np
 import pytest
-from sigproc_helpers import swapped
 
 from priwo import readfil, writefil
+
+
+def swapped(data):
+    """Returns `data` stored in the opposite byte order, same values."""
+    return data.astype(data.dtype.newbyteorder("S"))
+
 
 FILES = [
     "test.fil",

@@ -5,13 +5,13 @@
  J2000 Right Ascension (hh:mm:ss.ssss)  =  00:00:01.0000
  J2000 Declination     (dd:mm:ss.ssss)  =  -00:00:01.0000
  Data observed by                       =  Kenji Oba
- Epoch of observation (MJD)             =  59000.000000
+ Epoch of observation (MJD)             =  59000.000000000000000
  Barycentered?           (1 yes, 0 no)  =  1
- Number of bins in the time series      =  16
+ Number of bins in the time series      =  16         
  Width of each time series bin (sec)    =  6.4e-05
  Any breaks in the data? (1 yes, 0 no)  =  1
- On/Off bin pair #  1                   =  0          , 14
- On/Off bin pair #  2                   =  15         , 15
+ On/Off bin pair #  1                   =  0          , 14         
+ On/Off bin pair #  2                   =  15         , 15         
  Type of observation (EM band)          =  Radio
  Beam diameter (arcsec)                 =  981
  Dispersion measure (cm-3 pc)           =  42.42
@@ -22,3 +22,4 @@
  Data analyzed by                       =  Space Sheriff Gavan
  Any additional notes:
     Input filterbank samples have 2 bits.
+

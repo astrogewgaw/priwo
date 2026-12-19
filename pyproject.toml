@@ -8,7 +8,7 @@ readme = "README.md"
 dynamic = ["version"]
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
-dependencies = ["numpy", "beartype"]
+dependencies = ["numpy"]
 description = "I/O for common pulsar data formats, in Python."
 authors = [{name = "Ujjwal Panda", email = "ujjwalpanda97@gmail.com"}]
 
@@ -34,14 +34,13 @@ Documentation = "https://priwo.readthedocs.io/en/latest"
 wheel.py-api = "cp312"
 cmake.build-type = "Release"
 wheel.packages = ["src/priwo"]
+# The C++ sources live next to __init__.py; ship only the compiled module.
+wheel.exclude = ["**.cpp", "**.hpp"]
 build-dir = "build/{wheel_tag}"
 minimum-version = "build-system.requires"
 
 [tool.scikit-build.metadata]
 version.provider = "scikit_build_core.metadata.setuptools_scm"
-
-[tool.setuptools_scm]
-write_to = "src/priwo/_version.py"
 
 [tool.interrogate]
 verbose = 0
@@ -75,7 +74,6 @@ exclude = [
 [tool.ruff]
 line-length = 80
 target-version = "py310"
-extend-exclude = ["src/priwo/_version.py"]
 
 [tool.ruff.lint]
 # Google Python Style Guide: pycodestyle, pyflakes, import order, naming,
@@ -88,8 +86,7 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 # Tests document themselves through their names.
 "tests/**" = ["D"]
-# beartype_this_package() must run before the package's modules are imported.
-"src/priwo/__init__.py" = ["E402"]
+
 
 [tool.ruff.lint.isort]
 known-first-party = ["priwo"]

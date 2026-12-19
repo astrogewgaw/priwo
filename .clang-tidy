@@ -1,6 +1,6 @@
 ---
 # Google C++ Style Guide, enforced. See CLAUDE.md for the one deviation:
-# exceptions are allowed in cpp/bindings/ only.
+# exceptions are allowed in src/priwo/bindings/ only.
 #
 # Checks that contradict the guide are off: braces around one-line `if`
 # bodies are optional in Google style, and accessors may be named like
@@ -21,7 +21,7 @@ Checks: >
   -performance-enum-size,
   readability-identifier-naming,
 WarningsAsErrors: '*'
-HeaderFilterRegex: 'cpp/(priwo|bindings)/.*\.hpp$'
+HeaderFilterRegex: 'src/priwo/.*\.hpp$'
 CheckOptions:
   - { key: readability-identifier-naming.NamespaceCase,          value: lower_case }
   - { key: readability-identifier-naming.ClassCase,              value: CamelCase  }
