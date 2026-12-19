@@ -19,3 +19,4 @@ src/priwo/_version.py
 *.egg
 *.py[cod]
 *.egg-info
+.venv/

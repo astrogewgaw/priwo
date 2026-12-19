@@ -71,3 +71,25 @@ exclude = [
   "setup.py",
   "src/priwo/_version.py",
 ]
+
+[tool.ruff]
+line-length = 80
+target-version = "py310"
+extend-exclude = ["src/priwo/_version.py"]
+
+[tool.ruff.lint]
+# Google Python Style Guide: pycodestyle, pyflakes, import order, naming,
+# modern syntax, bugbear, and Google-convention docstrings.
+select = ["E", "W", "F", "I", "N", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests document themselves through their names.
+"tests/**" = ["D"]
+# beartype_this_package() must run before the package's modules are imported.
+"src/priwo/__init__.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["priwo"]
