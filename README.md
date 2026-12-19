@@ -13,6 +13,7 @@
 
 ![Tests][tests-badge]
 [![Documentation Status][docs-badge]][docs]
+[![Interrogate][interrogate-badge]][interrogate]
 
 ![Stars][stars-badge]
 ![Downloads][dm-badge]
@@ -135,6 +136,7 @@ just fmt       # Format the C++ and Python code in place.
 [presto]: https://github.com/scottransom/presto
 [your]: https://github.com/thepetabyteproject/your
 [issues]: https://github.com/astrogewgaw/priwo/issues
+[interrogate]: https://github.com/econchick/interrogate
 [spotlight]: https://spotlight.ncra.tifr.res.in
 [google-style]: https://google.github.io/styleguide/cppguide.html
 [discussions]: https://github.com/astrogewgaw/priwo/discussions
@@ -149,5 +151,6 @@ just fmt       # Format the C++ and Python code in place.
 [license-badge]: https://img.shields.io/github/license/astrogewgaw/priwo?style=for-the-badge
 [ruff-badge]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=for-the-badge
 [docs-badge]: https://readthedocs.org/projects/priwo/badge/?version=latest&style=for-the-badge
+[interrogate-badge]: https://raw.githubusercontent.com/astrogewgaw/priwo/main/assets/interrogate.svg
 [gitmoji-badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [tests-badge]: https://img.shields.io/github/actions/workflow/status/astrogewgaw/priwo/test.yml?branch=main&style=for-the-badge
