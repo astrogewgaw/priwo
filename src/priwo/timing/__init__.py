@@ -1,6 +1,4 @@
-"""
-R/W data formats used by timing packages like TEMPO/TEMPO2.
-"""
+"""Reads and writes the formats used by TEMPO, TEMPO2 and PINT."""
 
 from priwo.timing.parfile import readpar, writepar
 from priwo.timing.polycos import readpolycos, writepolycos

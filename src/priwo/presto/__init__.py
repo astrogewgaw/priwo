@@ -1,6 +1,4 @@
-"""
-R/W pulsar data from formats used by the PRESTO package.
-"""
+"""Reads and writes the formats defined by PRESTO."""
 
 from priwo.presto.bpf import readbpf, writebpf
 from priwo.presto.dat import readdat, writedat

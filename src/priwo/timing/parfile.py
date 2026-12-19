@@ -1,5 +1,7 @@
-"""
-R/W TEMPO/TEMPO2 pulsar ephemerides (*.par) files.
+"""Reads and writes TEMPO/TEMPO2 pulsar ephemerides (`*.par`) files.
+
+The return format of `readpar` is waiting on a design decision (see
+CLAUDE.md and TODO.md); this module is not part of the C++ backend yet.
 
 The following are the parameters that are accepted in a
 par file when trying to determine a pulsar ephemeris.
@@ -42,8 +44,16 @@ from priwo.typing import TextFile
 
 
 def readpar(fn: str | Path | TextFile) -> dict:
-    """
-    Read in a TEMPO/TEMPO2 pulsar ephemerides (*.par) file.
+    """Reads a TEMPO/TEMPO2 par file.
+
+    Args:
+        fn: Path to the file, or a text file object.
+
+    Returns:
+        The parameters, with uncertainties under `<KEY>_ERR` keys.
+
+    Raises:
+        TypeError: If `fn` is neither a path nor a text file object.
     """
 
     def read(f: TextFile) -> dict:
@@ -58,7 +68,16 @@ def readpar(fn: str | Path | TextFile) -> dict:
                 continue
 
             key = fields[0]
-            if key in ["FILE", "PSR", "PSRJ", "RAJ", "DECJ", "EPHEM", "CLK", "BINARY"]:
+            if key in [
+                "FILE",
+                "PSR",
+                "PSRJ",
+                "RAJ",
+                "DECJ",
+                "EPHEM",
+                "CLK",
+                "BINARY",
+            ]:
                 val = fields[1]
                 meta[key] = val
             elif key in [
@@ -148,8 +167,8 @@ def readpar(fn: str | Path | TextFile) -> dict:
 
             if (b := meta.get("BETA", None)) is not None:
                 meta["ELAT"] = b
-            if (l := meta.get("LAMBDA", None)) is not None:
-                meta["ELONG"] = l
+            if (lam := meta.get("LAMBDA", None)) is not None:
+                meta["ELONG"] = lam
 
             if key == "JUMP":
                 if (flag := fields[3]) not in ["0", "1"]:
@@ -163,22 +182,31 @@ def readpar(fn: str | Path | TextFile) -> dict:
 
     if isinstance(fn, (str, Path)):
         fn = Path(fn)
-        with open(fn, "r") as f:
+        with open(fn) as f:
             return read(f)
     elif isinstance(fn, TextFile):
         return read(fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
 def writepar(meta: dict, fn: str | Path | TextFile) -> None:
-    """
-    Write out a TEMPO/TEMPO2 pulsar ephemerides (*.par) file.
+    """Writes a TEMPO/TEMPO2 par file. Known to be broken (see TODO.md).
+
+    Args:
+        meta: The parameters, as returned by `readpar`.
+        fn: Path to the file, or a text file object.
+
+    Raises:
+        TypeError: If `fn` is neither a path nor a text file object.
     """
 
     def write(meta: dict, f: TextFile) -> None:
-        f.write("\n".join([f"{key:20} {val:>19}" for key, val in meta.items()]))
+        f.write("\n".join(f"{key:20} {val:>19}" for key, val in meta.items()))
 
     if isinstance(fn, (str, Path)):
         fn = Path(fn)
@@ -187,7 +215,10 @@ def writepar(meta: dict, fn: str | Path | TextFile) -> None:
     elif isinstance(fn, TextFile):
         write(meta, fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 

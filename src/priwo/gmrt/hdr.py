@@ -1,3 +1,5 @@
+"""Reads GMRT raw-data headers (`*.raw.hdr`). Not yet reviewed."""
+
 import re
 from pathlib import Path
 
@@ -5,6 +7,19 @@ from priwo.typing import TextFile
 
 
 def readgmrthdr(fn: str | Path | TextFile) -> dict:
+    """Reads a GMRT raw-data header.
+
+    Args:
+        fn: Path to the header, or a text file object.
+
+    Returns:
+        The header fields.
+
+    Raises:
+        TypeError: If `fn` is neither a path nor a text file object.
+        ValueError: If required fields are missing.
+    """
+
     def read(f: TextFile) -> dict:
         def str2pol(s: str) -> int:
             return 1 if s == "Total I" else 4
@@ -77,16 +92,24 @@ def readgmrthdr(fn: str | Path | TextFile) -> dict:
 
     if isinstance(fn, (str, Path)):
         fn = Path(fn)
-        with open(fn, "r") as f:
+        with open(fn) as f:
             return read(f)
     elif isinstance(fn, TextFile):
         return read(fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
 def writegmrthdr(meta: dict, fn: str | Path | TextFile) -> None:
+    """Writes a GMRT raw-data header. Not implemented.
+
+    Raises:
+        NotImplementedError: Always.
+    """
     raise NotImplementedError
 
     def write(meta: dict, f: TextFile) -> None:
@@ -99,5 +122,8 @@ def writegmrthdr(meta: dict, fn: str | Path | TextFile) -> None:
     elif isinstance(fn, TextFile):
         write(meta, fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)

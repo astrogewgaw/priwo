@@ -1,9 +1,23 @@
+"""Reads SPOTLIGHT headers. Not yet reviewed."""
+
 from pathlib import Path
 
 import numpy as np
 
 
 def readspotlighthdr(fn: str | Path) -> dict:
+    """Reads a SPOTLIGHT header.
+
+    Args:
+        fn: Path to the header.
+
+    Returns:
+        The header fields.
+
+    Raises:
+        ValueError: If required fields are missing.
+    """
+
     def str2nullint(s: str) -> int | None:
         return None if s == "NA" else int(s)
 
@@ -18,7 +32,7 @@ def readspotlighthdr(fn: str | Path) -> dict:
 
     meta = {}
     extras = []
-    with open(fn, "r") as lines:
+    with open(fn) as lines:
         for line in lines:
             if line.startswith(("#", " ")):
                 extras.append(line)
@@ -94,4 +108,9 @@ def readspotlighthdr(fn: str | Path) -> dict:
 
 
 def writespotlighthdr(meta: dict, fn: str | Path) -> None:
+    """Writes a SPOTLIGHT header. Not implemented.
+
+    Raises:
+        NotImplementedError: Always.
+    """
     raise NotImplementedError

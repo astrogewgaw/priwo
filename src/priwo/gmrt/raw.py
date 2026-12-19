@@ -1,3 +1,5 @@
+"""Reads GMRT raw filterbank data. Not yet reviewed."""
+
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,15 @@ from priwo.typing import BinaryFile
 
 
 def readgmrt(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
+    """Reads GMRT raw data, with its `.hdr` header.
+
+    Args:
+        fn: Path to the data, or a binary file object.
+
+    Returns:
+        The header and the data, shaped (nf, nt).
+    """
+
     def read(f: BinaryFile) -> tuple[dict, np.ndarray]:
         meta = readgmrthdr(str(f.name) + ".hdr")
         nbits = meta["nbits"]
@@ -35,11 +46,22 @@ def readgmrt(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
     elif isinstance(fn, BinaryFile):
         return read(fn)
     else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR BINARY FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
-def writegmrt(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> None:
+def writegmrt(
+    meta: dict, data: np.ndarray, fn: str | Path | BinaryFile
+) -> None:
+    """Writes GMRT raw data and its `.hdr` header.
+
+    Raises:
+        NotImplementedError: Always, from `writegmrthdr`.
+    """
+
     def write(meta: dict, data: np.ndarray, f: BinaryFile) -> None:
         writegmrthdr(meta, str(f.name) + ".hdr")
         f.write(data.T.tobytes())
@@ -51,11 +73,23 @@ def writegmrt(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> None
     elif isinstance(fn, BinaryFile):
         write(meta, data, fn)
     else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR BINARY FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
 def readgmrt2(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
+    """Reads GMRT raw data, with its `.ahdr` header.
+
+    Args:
+        fn: Path to the data, or a binary file object.
+
+    Returns:
+        The header and the data, shaped (nf, nt).
+    """
+
     def read(f: BinaryFile) -> tuple[dict, np.ndarray]:
         meta = readgmrtahdr(str(f.name) + ".ahdr")
         nbits = meta["nbits"]
@@ -83,11 +117,22 @@ def readgmrt2(fn: str | Path | BinaryFile) -> tuple[dict, np.ndarray]:
     elif isinstance(fn, BinaryFile):
         return read(fn)
     else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR BINARY FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
-def writegmrt2(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> None:
+def writegmrt2(
+    meta: dict, data: np.ndarray, fn: str | Path | BinaryFile
+) -> None:
+    """Writes GMRT raw data and its `.ahdr` header.
+
+    Raises:
+        NotImplementedError: Always, from `writegmrtahdr`.
+    """
+
     def write(meta: dict, data: np.ndarray, f: BinaryFile) -> None:
         writegmrtahdr(meta, str(f.name) + ".ahdr")
         f.write(data.T.tobytes())
@@ -99,5 +144,8 @@ def writegmrt2(meta: dict, data: np.ndarray, fn: str | Path | BinaryFile) -> Non
     elif isinstance(fn, BinaryFile):
         write(meta, data, fn)
     else:
-        msg = f"EXPECTED PATH OR BINARY FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR BINARY FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)

@@ -1,6 +1,4 @@
-"""
-R/W GMRT raw data.
-"""
+"""Reads GMRT raw data and its headers. Not yet reviewed."""
 
 from priwo.gmrt.ahdr import readgmrtahdr, writegmrtahdr
 from priwo.gmrt.hdr import readgmrthdr, writegmrthdr

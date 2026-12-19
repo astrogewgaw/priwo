@@ -1,3 +1,5 @@
+"""Reads GMRT ASCII headers (`*.ahdr`). Not yet reviewed."""
+
 from pathlib import Path
 
 import numpy as np
@@ -6,6 +8,19 @@ from priwo.typing import TextFile
 
 
 def readgmrtahdr(fn: str | Path | TextFile) -> dict:
+    """Reads a GMRT ASCII header.
+
+    Args:
+        fn: Path to the header, or a text file object.
+
+    Returns:
+        The header fields, with frequencies in MHz and times in seconds.
+
+    Raises:
+        TypeError: If `fn` is neither a path nor a text file object.
+        ValueError: If required fields are missing.
+    """
+
     def read(f: TextFile) -> dict:
         def str2bool(s: str) -> bool:
             return {"ON": True, "OFF": False}.get(s, False)
@@ -92,16 +107,24 @@ def readgmrtahdr(fn: str | Path | TextFile) -> dict:
 
     if isinstance(fn, (str, Path)):
         fn = Path(fn)
-        with open(fn, "r") as f:
+        with open(fn) as f:
             return read(f)
     elif isinstance(fn, TextFile):
         return read(fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)
 
 
 def writegmrtahdr(meta: dict, fn: str | Path | TextFile) -> None:
+    """Writes a GMRT ASCII header. Not implemented.
+
+    Raises:
+        NotImplementedError: Always.
+    """
     raise NotImplementedError
 
     def write(meta: dict, f: TextFile) -> None:
@@ -114,5 +137,8 @@ def writegmrtahdr(meta: dict, fn: str | Path | TextFile) -> None:
     elif isinstance(fn, TextFile):
         write(meta, fn)
     else:
-        msg = f"EXPECTED PATH OR TEXT FILE OBJECT, GOT {type(fn).__name__}. ABORT."
+        msg = (
+            "EXPECTED PATH OR TEXT FILE OBJECT, "
+            f"GOT {type(fn).__name__}. ABORT."
+        )
         raise TypeError(msg)

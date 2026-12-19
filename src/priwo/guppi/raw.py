@@ -1,9 +1,22 @@
+"""Reads GUPPI raw voltage files. Not yet reviewed."""
+
 from pathlib import Path
 
 import numpy as np
 
 
 def readguppi(fn: str | Path) -> list[tuple[dict, np.ndarray]]:
+    """Reads a GUPPI raw file.
+
+    Args:
+        fn: Path to the file.
+
+    Returns:
+        One (header, complex data) pair per block.
+
+    Raises:
+        ValueError: If a header block cannot be parsed.
+    """
     guppi = []
     fn = Path(fn)
     fsize = fn.stat().st_size
@@ -28,9 +41,12 @@ def readguppi(fn: str | Path) -> list[tuple[dict, np.ndarray]]:
                         val = int(val)
                     meta[key] = val
                 except UnicodeDecodeError:
-                    raise ValueError("FILE NOT VALID GUPPI FILE. ABORT.")
+                    raise ValueError(
+                        "FILE NOT VALID GUPPI FILE. ABORT."
+                    ) from None
                 except ValueError:
-                    raise ValueError(f"ERROR WHILE READIN BLK {ii}. ABORT.")
+                    msg = f"ERROR WHILE READIN BLK {ii}. ABORT."
+                    raise ValueError(msg) from None
             nn = f.tell()
             if "DIRECTIO" in meta and int(meta["DIRECTIO"]) == 1 and nn % 512:
                 nn += 512 - nn % 512
@@ -51,6 +67,11 @@ def readguppi(fn: str | Path) -> list[tuple[dict, np.ndarray]]:
 
 
 def writeguppi(guppi: list[tuple[dict, np.ndarray]], fn: str | Path) -> None:
+    """Writes a GUPPI raw file. Not implemented.
+
+    Raises:
+        NotImplementedError: Always.
+    """
     raise NotImplementedError
 
 
