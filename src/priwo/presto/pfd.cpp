@@ -226,6 +226,11 @@ StatusOr<PfdHeader> ReadPfdHeader(InputFile& file) {
   if (file.Remaining() < expected) {
     return DataLossError("UNEXPECTED END OF PFD FILE. ABORT.");
   }
+  if (file.Remaining() > expected) {
+    return InvalidArgumentError(
+        std::to_string(file.Remaining() - expected) +
+        " UNEXPECTED BYTES AFTER THE PFD STATS. ABORT.");
+  }
   return pfd;
 }
 

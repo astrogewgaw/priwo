@@ -57,6 +57,13 @@ def test_truncated(datadir, tmp_path):
         readpfd(bad)
 
 
+def test_trailing_bytes(datadir, tmp_path):
+    bad = tmp_path / "bad.pfd"
+    bad.write_bytes((datadir / "test.pfd").read_bytes() + bytes(8))
+    with pytest.raises(ValueError, match="8 UNEXPECTED BYTES"):
+        readpfd(bad)
+
+
 def test_without_position(datadir, tmp_path):
     # Older .pfd files have no RA/DEC strings.
     pfd = readpfd(datadir / "test.pfd")
