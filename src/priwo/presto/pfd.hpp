@@ -9,10 +9,16 @@
 // arrays dms, periods, pdots, profiles (npart x nsub x nbins) and statistics
 // (npart x nsub x 7), all float64. The byte order is not recorded; it is
 // sniffed from the leading counts.
+//
+// Older files have no RA/DEC strings; they read with ra = dec = "Unknown",
+// and are written back in that layout. The 4 bytes of struct padding after
+// each power, and the bytes after the NUL in RA/DEC, are kept, so a file
+// round-trips byte for byte.
 
 #ifndef PRIWO_PRESTO_PFD_HPP_
 #define PRIWO_PRESTO_PFD_HPP_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -28,7 +34,8 @@ namespace priwo::presto {
 // A best-fit or folding (power, p, pd, pdd) block. For the folding block the
 // three values are f, fd and fdd instead.
 struct PfdPeriods {
-  double power = 0.0;  // Stored as float32.
+  double power = 0.0;         // Stored as float32.
+  std::array<char, 4> pad{};  // The struct padding after the power.
   double p = 0.0;
   double pd = 0.0;
   double pdd = 0.0;
@@ -62,8 +69,10 @@ struct PfdHeader {
   std::string candname;
   std::string telescope;
   std::string pgdev;
-  std::string ra;
-  std::string dec;
+  std::string ra;                  // "Unknown" for a file without a position.
+  std::string dec;                 // "Unknown" for a file without a position.
+  std::array<char, 16> ra_raw{};   // The 16 bytes of RA as read.
+  std::array<char, 16> dec_raw{};  // The 16 bytes of DEC as read.
   double tsamp = 0.0;
   double start_t = 0.0;
   double end_t = 0.0;

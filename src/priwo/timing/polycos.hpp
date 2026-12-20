@@ -2,7 +2,8 @@
 //
 // TEMPO polynomial ephemerides (*.polycos), as described in TEMPO's
 // tz-polyco.txt. Each block is a two-line header followed by ceil(ncoeff/3)
-// lines of coefficients. The writer reproduces TEMPO's column layout.
+// lines of coefficients. A block that is read and not changed is written
+// back exactly as it was; a changed block is written in TEMPO's layout.
 
 #ifndef PRIWO_TIMING_POLYCOS_HPP_
 #define PRIWO_TIMING_POLYCOS_HPP_
@@ -25,24 +26,34 @@ struct Polyco {
   std::string utc;   // hhmmss.ss, kept as text.
   Mjd tmid;
   double dm = 0.0;
-  std::optional<double> doppler;  // As written: in units of 1e-4.
+  std::optional<double> doppler;  // A fraction; the file stores 1e4 times it.
   std::optional<double> log10rms;
-  double refphz = 0.0;
+  Mjd refphz;  // Reference phase, split into integer turns and a fraction.
   double f0 = 0.0;
-  std::string obs;            // Site code: a number or letters.
+  std::string obs;            // Site code.
   std::int64_t dataspan = 0;  // Minutes.
-  std::int64_t ncoeff = 0;
-  double obsfreq = 0.0;  // MHz.
+  double obsfreq = 0.0;       // MHz.
   std::optional<double> binphz;
+  std::optional<double> binfreq;
   std::vector<double> coeffs;
+  // The block's lines as read; empty for a new block.
+  std::vector<std::string> raw;
+
+  // Compares the values, not the raw text.
+  bool SameValues(const Polyco& other) const;
 };
 
-StatusOr<std::vector<Polyco>> ParsePolycos(std::string_view text);
-StatusOr<std::string> FormatPolycos(const std::vector<Polyco>& polycos);
+struct PolycoFile {
+  std::vector<Polyco> blocks;
+  bool crlf = false;
+  bool final_newline = true;
+};
 
-StatusOr<std::vector<Polyco>> ReadPolycos(const std::filesystem::path& path);
-Status WritePolycos(const std::filesystem::path& path,
-                    const std::vector<Polyco>& polycos);
+StatusOr<PolycoFile> ParsePolycos(std::string_view text);
+StatusOr<std::string> FormatPolycos(const PolycoFile& file);
+
+StatusOr<PolycoFile> ReadPolycos(const std::filesystem::path& path);
+Status WritePolycos(const std::filesystem::path& path, const PolycoFile& file);
 
 }  // namespace priwo::timing
 

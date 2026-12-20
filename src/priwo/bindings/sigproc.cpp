@@ -42,6 +42,10 @@ nb::dict HeaderToDict(const Header& header) {
             meta[field.key.c_str()] = nb::str(value.data(), value.size());
           } else if constexpr (std::is_same_v<T, double>) {
             meta[field.key.c_str()] = value;
+          } else if constexpr (std::is_same_v<T, std::vector<double>>) {
+            nb::list table;
+            for (double frequency : value) table.append(frequency);
+            meta[field.key.c_str()] = table;
           } else {
             meta[field.key.c_str()] = static_cast<std::int64_t>(value);
           }
@@ -119,6 +123,24 @@ Header DictToHeader(const nb::dict& meta) {
         if (!nb::isinstance<nb::str>(value)) WrongType(key);
         field.value = nb::cast<std::string>(value);
         break;
+      case FieldType::kInt64:
+        field.value =
+            ToInteger(value, key, std::numeric_limits<std::int64_t>::min(),
+                      std::numeric_limits<std::int64_t>::max());
+        break;
+      case FieldType::kFrequencyTable: {
+        std::vector<double> table;
+        if (nb::isinstance<nb::str>(value)) WrongType(key);
+        for (nb::handle item : nb::iter(value)) {
+          double frequency = 0.0;
+          if (nb::isinstance<nb::str>(item) || !nb::try_cast(item, frequency)) {
+            WrongType(key);
+          }
+          table.push_back(frequency);
+        }
+        field.value = std::move(table);
+        break;
+      }
     }
     header.fields.push_back(std::move(field));
   }
@@ -197,7 +219,9 @@ Args:
     path: Path to a SIGPROC file (.fil, .tim, ...).
 
 Returns:
-    The header fields in file order, followed by the derived keys endian,
+    The header fields in file order (a FREQUENCY_START/FREQUENCY_END table
+    comes back as the list "frequency_table"), followed by the derived keys
+    endian,
     size (the header length in bytes) and, when the position is present,
     decdms/decrad/decdeg and rahms/rarad/radeg.
 

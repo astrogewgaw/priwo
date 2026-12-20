@@ -17,7 +17,10 @@ def test_roundtrip(datadir, tmp_path):
 def test_values(datadir):
     meta, coeffs = readpolycos(datadir / "test.polycos")[0]
     assert meta["tmidi"] == 58678
-    assert meta["obs"] == 27
+    assert meta["obs"] == "27"
+    assert meta["refphzi"] == 30728623742
+    assert meta["refphzf"] == 0.970901
+    assert meta["binfreq"] is None
     assert meta["ncoeff"] == coeffs.size == 12
     assert meta["doppler"] == pytest.approx(0.605e-4)
 

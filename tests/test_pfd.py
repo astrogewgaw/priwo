@@ -1,5 +1,7 @@
 """Tests for priwo.presto.pfd."""
 
+import filecmp
+
 import numpy as np
 import pytest
 
@@ -10,17 +12,9 @@ def test_roundtrip(datadir, tmp_path):
     pfd = readpfd(datadir / "test.pfd")
     out = tmp_path / "x.pfd"
     writepfd(pfd, out)
-    original = (datadir / "test.pfd").read_bytes()
-    written = out.read_bytes()
-    assert len(written) == len(original)
-    # Bytes 369-370 are the unused filler after the fold power, which PRESTO
-    # leaves uninitialised; priwo writes zeros there.
-    diff = [
-        i
-        for i, (a, b) in enumerate(zip(original, written, strict=True))
-        if a != b
-    ]
-    assert diff == [369, 370]
+    # Byte-identical, including the struct padding after each power, which
+    # PRESTO leaves uninitialised.
+    assert out.read_bytes() == (datadir / "test.pfd").read_bytes()
 
 
 def test_shapes(datadir):
@@ -61,3 +55,25 @@ def test_truncated(datadir, tmp_path):
     bad.write_bytes((datadir / "test.pfd").read_bytes()[:-8])
     with pytest.raises(ValueError, match="UNEXPECTED END"):
         readpfd(bad)
+
+
+def test_without_position(datadir, tmp_path):
+    # Older .pfd files have no RA/DEC strings.
+    pfd = readpfd(datadir / "test.pfd")
+    writepfd({**pfd, "ra": "Unknown", "dec": "Unknown"}, tmp_path / "x.pfd")
+    assert (tmp_path / "x.pfd").stat().st_size == (
+        datadir / "test.pfd"
+    ).stat().st_size - 32
+    old = readpfd(tmp_path / "x.pfd")
+    assert old["ra"] == old["dec"] == "Unknown"
+    assert old["tsamp"] == pfd["tsamp"]
+    np.testing.assert_array_equal(old["profs"], pfd["profs"])
+    writepfd(old, tmp_path / "y.pfd")
+    assert filecmp.cmp(tmp_path / "x.pfd", tmp_path / "y.pfd", shallow=False)
+
+
+def test_bad_ra_rejected(datadir, tmp_path):
+    pfd = readpfd(datadir / "test.pfd")
+    with pytest.raises(ValueError, match="RA MUST BE"):
+        writepfd({**pfd, "ra": "12h34m"}, tmp_path / "x.pfd")
+    assert not (tmp_path / "x.pfd").exists()

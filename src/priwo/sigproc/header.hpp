@@ -25,12 +25,23 @@
 namespace priwo::sigproc {
 
 // How a key's value is stored.
-enum class FieldType { kInt32, kDouble, kInt8, kString };
+// kFrequencyTable is the per-channel frequency list that SIGPROC writes as
+// "fchannel" values between FREQUENCY_START and FREQUENCY_END; it is stored
+// as one field, under the key "frequency_table".
+enum class FieldType {
+  kInt32,
+  kDouble,
+  kInt8,
+  kString,
+  kInt64,
+  kFrequencyTable
+};
 
 // Returns the type of `key`, or nothing for an unknown key.
 std::optional<FieldType> LookupKey(std::string_view key);
 
-using FieldValue = std::variant<std::int32_t, double, std::int8_t, std::string>;
+using FieldValue = std::variant<std::int32_t, double, std::int8_t, std::string,
+                                std::int64_t, std::vector<double>>;
 
 struct Field {
   std::string key;

@@ -8,6 +8,7 @@
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -69,10 +70,9 @@ bool AllDigits(const std::string& text) {
 // --- polycos -----------------------------------------------------------------
 
 nb::list ReadPolycos(const std::filesystem::path& path) {
-  const std::vector<timing::Polyco> polycos =
-      ValueOrThrow(timing::ReadPolycos(path));
+  const timing::PolycoFile file = ValueOrThrow(timing::ReadPolycos(path));
   nb::list out;
-  for (const timing::Polyco& polyco : polycos) {
+  for (const timing::Polyco& polyco : file.blocks) {
     nb::dict meta;
     meta["psr"] = polyco.psr;
     meta["date"] = polyco.date;
@@ -81,28 +81,47 @@ nb::list ReadPolycos(const std::filesystem::path& path) {
     meta["tmidf"] = polyco.tmid.frac;
     meta["tmid"] = static_cast<double>(polyco.tmid.day) + polyco.tmid.frac;
     meta["dm"] = polyco.dm;
-    meta["doppler"] =
-        polyco.doppler ? nb::object(nb::float_(*polyco.doppler * kDopplerUnit))
-                       : nb::none();
+    meta["doppler"] = OrNone(polyco.doppler);
     meta["log10rms"] = OrNone(polyco.log10rms);
-    meta["refphz"] = polyco.refphz;
+    meta["refphzi"] = polyco.refphz.day;
+    meta["refphzf"] = polyco.refphz.frac;
+    meta["refphz"] =
+        static_cast<double>(polyco.refphz.day) + polyco.refphz.frac;
     meta["f0"] = polyco.f0;
-    if (AllDigits(polyco.obs)) {
-      meta["obs"] = std::stoll(polyco.obs);
-    } else {
-      meta["obs"] = polyco.obs;
-    }
+    meta["obs"] = polyco.obs;
     meta["dataspan"] = polyco.dataspan;
-    meta["ncoeff"] = polyco.ncoeff;
+    meta["ncoeff"] = polyco.coeffs.size();
     meta["obsfreq"] = polyco.obsfreq;
     meta["binphz"] = OrNone(polyco.binphz);
+    meta["binfreq"] = OrNone(polyco.binfreq);
+    nb::list raw;
+    for (const std::string& line : polyco.raw) raw.append(line);
+    meta["raw"] = raw;
+    meta["crlf"] = file.crlf;
+    meta["final_newline"] = file.final_newline;
     out.append(nb::make_tuple(meta, NewDoubleArray(polyco.coeffs)));
   }
   return out;
 }
 
+Mjd SplitDouble(double value) {
+  const double day = std::floor(value);
+  return Mjd{static_cast<std::int64_t>(day), value - day};
+}
+
+Mjd RequireSplit(const nb::dict& meta, const char* key) {
+  const std::string day_key = std::string(key) + "i";
+  const std::string frac_key = std::string(key) + "f";
+  if (meta.contains(day_key.c_str()) && meta.contains(frac_key.c_str())) {
+    return Mjd{RequireInt(meta, day_key.c_str()),
+               RequireDouble(meta, frac_key.c_str())};
+  }
+  return SplitDouble(RequireDouble(meta, key));
+}
+
 void WritePolycos(const nb::list& polycos, const std::filesystem::path& path) {
-  std::vector<timing::Polyco> out;
+  timing::PolycoFile file;
+  bool first = true;
   for (nb::handle item : polycos) {
     if ((!nb::isinstance<nb::tuple>(item) && !nb::isinstance<nb::list>(item)) ||
         nb::len(item) != 2) {
@@ -117,30 +136,42 @@ void WritePolycos(const nb::list& polycos, const std::filesystem::path& path) {
     polyco.psr = RequireString(meta, "psr");
     polyco.date = RequireString(meta, "date");
     polyco.utc = RequireString(meta, "utc");
-    if (meta.contains("tmidi") && meta.contains("tmidf")) {
-      polyco.tmid =
-          Mjd{RequireInt(meta, "tmidi"), RequireDouble(meta, "tmidf")};
-    } else {
-      const double tmid = RequireDouble(meta, "tmid");
-      const double day = std::floor(tmid);
-      polyco.tmid = Mjd{static_cast<std::int64_t>(day), tmid - day};
-    }
+    polyco.tmid = RequireSplit(meta, "tmid");
     polyco.dm = RequireDouble(meta, "dm");
-    if (const auto doppler = OptionalDouble(meta, "doppler")) {
-      polyco.doppler = *doppler / kDopplerUnit;
-    }
+    polyco.doppler = OptionalDouble(meta, "doppler");
     polyco.log10rms = OptionalDouble(meta, "log10rms");
-    polyco.refphz = RequireDouble(meta, "refphz");
+    polyco.refphz = RequireSplit(meta, "refphz");
     polyco.f0 = RequireDouble(meta, "f0");
     polyco.obs = nb::cast<std::string>(nb::str(Require(meta, "obs")));
     polyco.dataspan = RequireInt(meta, "dataspan");
-    polyco.ncoeff = RequireInt(meta, "ncoeff");
     polyco.obsfreq = RequireDouble(meta, "obsfreq");
     polyco.binphz = OptionalDouble(meta, "binphz");
+    polyco.binfreq = OptionalDouble(meta, "binfreq");
     polyco.coeffs.assign(coeffs.data(), coeffs.data() + coeffs.size());
-    out.push_back(std::move(polyco));
+    if (meta.contains("ncoeff") &&
+        std::cmp_not_equal(RequireInt(meta, "ncoeff"), polyco.coeffs.size())) {
+      ThrowValueError(
+          "NCOEFF (= " + std::to_string(RequireInt(meta, "ncoeff")) +
+          ") DOES NOT MATCH " + std::to_string(polyco.coeffs.size()) +
+          " COEFFICIENTS. ABORT.");
+    }
+    if (meta.contains("raw")) {
+      for (nb::handle line : nb::iter(meta["raw"])) {
+        polyco.raw.push_back(nb::cast<std::string>(nb::str(line)));
+      }
+    }
+    if (first) {
+      if (meta.contains("crlf")) {
+        file.crlf = PyObject_IsTrue(meta["crlf"].ptr()) == 1;
+      }
+      if (meta.contains("final_newline")) {
+        file.final_newline = PyObject_IsTrue(meta["final_newline"].ptr()) == 1;
+      }
+      first = false;
+    }
+    file.blocks.push_back(std::move(polyco));
   }
-  ThrowIfError(timing::WritePolycos(path, out));
+  ThrowIfError(timing::WritePolycos(path, file));
 }
 
 // --- TOAs --------------------------------------------------------------------
@@ -151,24 +182,50 @@ std::optional<timing::ToaFormat> ToFormat(
   return ValueOrThrow(timing::ParseToaFormat(*name));
 }
 
-nb::list ReadToas(const std::filesystem::path& path,
-                  const std::optional<std::string>& fmt) {
-  const std::vector<timing::Toa> toas =
-      ValueOrThrow(timing::ReadToas(path, ToFormat(fmt)));
+const char* KindName(timing::ToaLineKind kind) {
+  switch (kind) {
+    case timing::ToaLineKind::kToa:
+      return "toa";
+    case timing::ToaLineKind::kCommand:
+      return "command";
+    case timing::ToaLineKind::kComment:
+      return "comment";
+    case timing::ToaLineKind::kBlank:
+      return "blank";
+  }
+  return "blank";
+}
+
+nb::list ReadToas(const std::filesystem::path& path) {
+  const timing::ToaFile file = ValueOrThrow(timing::ReadToas(path));
+  const std::string eol = file.crlf ? "\r\n" : "\n";
   nb::list out;
-  for (const timing::Toa& toa : toas) {
+  for (std::size_t i = 0; i < file.lines.size(); ++i) {
+    const timing::ToaLine& line = file.lines[i];
     nb::dict item;
-    item["toamjdi"] = toa.mjd.day;
-    item["toamjdf"] = toa.mjd.frac;
-    item["toaerr"] = toa.error;
-    item["freq"] = toa.freq;
-    item["dm"] = toa.dm;
-    item["obs"] = toa.obs;
-    item["name"] = toa.name;
-    nb::dict flags;
-    for (const auto& [key, value] : toa.flags) flags[key.c_str()] = value;
-    item["flags"] = flags;
-    item["format"] = std::string(timing::ToaFormatName(toa.format));
+    item["kind"] = KindName(line.kind);
+    if (line.kind == timing::ToaLineKind::kToa) {
+      const timing::Toa& toa = line.toa;
+      item["format"] = std::string(timing::ToaFormatName(toa.format));
+      item["name"] = toa.name;
+      item["freq"] = toa.freq;
+      item["toamjdi"] = toa.mjd.day;
+      item["toamjdf"] = toa.mjd.frac;
+      item["toaerr"] = toa.error;
+      item["obs"] = toa.obs;
+      item["dm"] = OrNone(toa.dm);
+      item["phase"] = OrNone(toa.phase);
+      nb::dict flags;
+      for (const auto& [key, value] : toa.flags) flags[key.c_str()] = value;
+      item["flags"] = flags;
+      item["decimals"] = toa.decimals;
+      item["raw"] =
+          toa.raw ? nb::object(nb::str(toa.raw->c_str())) : nb::none();
+    } else {
+      item["text"] = line.text;
+    }
+    const bool last = i + 1 == file.lines.size();
+    item["eol"] = last && !file.final_newline ? "" : eol;
     out.append(item);
   }
   return out;
@@ -176,24 +233,52 @@ nb::list ReadToas(const std::filesystem::path& path,
 
 void WriteToas(const nb::list& toas, const std::filesystem::path& path,
                const std::optional<std::string>& fmt) {
-  std::vector<timing::Toa> out;
+  const std::optional<timing::ToaFormat> format = ToFormat(fmt);
+  timing::ToaFile file;
+  bool has_format_1 = false;
+  std::string last_eol = "\n";
   for (nb::handle item : toas) {
     if (!nb::isinstance<nb::dict>(item)) {
-      ThrowTypeError("EACH TOA MUST BE A DICT. ABORT.");
+      ThrowTypeError("EACH TOA FILE ENTRY MUST BE A DICT. ABORT.");
     }
     const auto meta = nb::borrow<nb::dict>(item);
-    timing::Toa toa;
+    const std::string kind = GetString(meta, "kind", "toa");
+    last_eol = GetString(meta, "eol", "\n");
+    if (last_eol == "\r\n") file.crlf = true;
+    timing::ToaLine line;
+    if (kind != "toa") {
+      if (kind == "command") {
+        line.kind = timing::ToaLineKind::kCommand;
+      } else if (kind == "comment") {
+        line.kind = timing::ToaLineKind::kComment;
+      } else if (kind == "blank") {
+        line.kind = timing::ToaLineKind::kBlank;
+      } else {
+        ThrowValueError("UNKNOWN TOA LINE KIND \"" + kind + "\". ABORT.");
+      }
+      line.text = RequireString(meta, "text");
+      const std::vector<std::string_view> tokens = SplitWhitespace(line.text);
+      if (line.kind == timing::ToaLineKind::kCommand && tokens.size() > 1 &&
+          ToUpper(tokens[0]) == "FORMAT" && tokens[1] == "1") {
+        has_format_1 = true;
+      }
+      file.lines.push_back(std::move(line));
+      continue;
+    }
+    timing::Toa& toa = line.toa;
     toa.format = timing::ToaFormat::kTempo2;
     if (meta.contains("format")) {
       toa.format =
           ValueOrThrow(timing::ParseToaFormat(RequireString(meta, "format")));
     }
+    if (format) toa.format = *format;
+    toa.name = meta.contains("name") ? RequireString(meta, "name") : "";
+    toa.freq = RequireDouble(meta, "freq");
     toa.mjd = Mjd{RequireInt(meta, "toamjdi"), RequireDouble(meta, "toamjdf")};
     toa.error = RequireDouble(meta, "toaerr");
-    toa.freq = RequireDouble(meta, "freq");
-    toa.dm = OptionalDouble(meta, "dm").value_or(0.0);
     toa.obs = nb::cast<std::string>(nb::str(Require(meta, "obs")));
-    toa.name = meta.contains("name") ? RequireString(meta, "name") : "";
+    toa.dm = OptionalDouble(meta, "dm");
+    toa.phase = OptionalDouble(meta, "phase");
     if (meta.contains("flags")) {
       const nb::dict flags = RequireDict(meta, "flags");
       for (auto [key, value] : flags) {
@@ -201,9 +286,23 @@ void WriteToas(const nb::list& toas, const std::filesystem::path& path,
                                nb::cast<std::string>(nb::str(value)));
       }
     }
-    out.push_back(std::move(toa));
+    // Without decimals, the most each format has room for.
+    toa.decimals = meta.contains("decimals")
+                       ? static_cast<std::size_t>(RequireInt(meta, "decimals"))
+                       : (toa.format == timing::ToaFormat::kTempo2 ? 15 : 13);
+    if (meta.contains("raw") && !meta["raw"].is_none()) {
+      toa.raw = RequireString(meta, "raw");
+    }
+    file.lines.push_back(std::move(line));
   }
-  ThrowIfError(timing::WriteToas(path, out, ToFormat(fmt)));
+  file.final_newline = !last_eol.empty();
+  if (format == timing::ToaFormat::kTempo2 && !has_format_1) {
+    timing::ToaLine command;
+    command.kind = timing::ToaLineKind::kCommand;
+    command.text = "FORMAT 1";
+    file.lines.insert(file.lines.begin(), std::move(command));
+  }
+  ThrowIfError(timing::WriteToas(path, file));
 }
 
 // --- residuals ---------------------------------------------------------------
@@ -257,6 +356,7 @@ nb::dict ReadResiduals(const std::filesystem::path& path) {
 
   nb::dict out;
   out["endian"] = std::string(EndianName(residuals.endian));
+  out["markersize"] = residuals.marker_size;
   out["ntoas"] = ntoas;
   out["barytoas"] = NewDoubleArray(columns[0]);
   out["postfitphz"] = NewDoubleArray(columns[1]);
@@ -297,6 +397,10 @@ void WriteResiduals(const nb::dict& res, const std::filesystem::path& path) {
   timing::Residuals residuals;
   residuals.endian =
       ValueOrThrow(ParseEndian(GetString(res, "endian", "little")));
+  if (res.contains("markersize")) {
+    residuals.marker_size =
+        static_cast<std::size_t>(RequireInt(res, "markersize"));
+  }
   residuals.values.assign(ntoas * timing::kResidualColumns, 0.0);
   for (std::size_t j = 0; j < timing::kResidualColumns; ++j) {
     if (columns[j].size() != ntoas) continue;  // Optional and absent.
@@ -323,37 +427,84 @@ nb::object ParValueToPython(const timing::ParValue& value) {
   return nb::float_(static_cast<double>(split.day) + split.frac);
 }
 
-nb::object OptionalInt(const std::optional<std::int64_t>& value) {
-  if (!value.has_value()) return nb::none();
-  return nb::int_(*value);
+// The typed fit flag: an int, or the text if it is not one; None if absent.
+nb::object FitToPython(const std::optional<std::string>& fit) {
+  if (!fit) return nb::none();
+  const StatusOr<std::int64_t> flag = ParseInt(*fit, "fit");
+  if (flag.ok()) return nb::int_(*flag);
+  return nb::str(fit->c_str());
+}
+
+// The typed uncertainty: a float, or the text if it is not one.
+nb::object ErrorToPython(const std::optional<std::string>& error) {
+  if (!error) return nb::none();
+  const StatusOr<double> value = ParseDouble(*error, "uncertainty");
+  if (value.ok()) return nb::float_(*value);
+  return nb::str(error->c_str());
+}
+
+nb::list StringList(const std::vector<std::string>& items) {
+  nb::list out;
+  for (const std::string& item : items) out.append(item);
+  return out;
+}
+
+nb::object OptionalString(const std::optional<std::string>& text) {
+  if (!text) return nb::none();
+  return nb::str(text->c_str());
 }
 
 nb::dict ReadPar(const std::filesystem::path& path) {
-  const std::vector<timing::ParParam> params =
-      ValueOrThrow(timing::ReadPar(path));
+  const timing::ParFile file = ValueOrThrow(timing::ReadPar(path));
   nb::dict out;
-  for (const timing::ParParam& param : params) {
-    const char* key = param.key.c_str();
-    if (timing::TakesSelector(param.key)) {
-      nb::dict entry;
-      nb::list selector;
-      for (const std::string& token : param.selector) selector.append(token);
-      entry["selector"] = selector;
-      entry["value"] = ParValueToPython(param.value);
-      entry["fit"] = OptionalInt(param.fit);
-      entry["err"] = OrNone(param.error);
-      if (!out.contains(key)) out[key] = nb::list();
-      nb::borrow<nb::list>(out[key]).append(entry);
+  nb::list lines;
+  for (const timing::ParLine& line : file.lines) {
+    nb::dict entry;
+    if (line.kind != timing::ParLineKind::kParam) {
+      entry["kind"] =
+          line.kind == timing::ParLineKind::kComment ? "comment" : "blank";
+      entry["text"] = line.text;
+      lines.append(entry);
       continue;
     }
-    out[key] = ParValueToPython(param.value);
-    if (const auto* split = std::get_if<Mjd>(&param.value)) {
-      out[(param.key + "_I").c_str()] = split->day;
-      out[(param.key + "_F").c_str()] = split->frac;
+    const timing::ParParam& param = line.param;
+    entry["kind"] = "param";
+    entry["name"] = param.name;
+    entry["selector"] = StringList(param.selector);
+    entry["value"] = param.value;
+    entry["fit"] = OptionalString(param.fit);
+    entry["err"] = OptionalString(param.error);
+    entry["extra"] = StringList(param.extra);
+    entry["raw"] = OptionalString(param.raw);
+    lines.append(entry);
+
+    const char* key = param.name.c_str();
+    const timing::ParValue value =
+        timing::TypeParValue(param.name, param.value);
+    if (timing::TakesSelector(param.name)) {
+      nb::dict item;
+      item["selector"] = StringList(param.selector);
+      item["value"] = ParValueToPython(value);
+      item["fit"] = FitToPython(param.fit);
+      item["err"] = ErrorToPython(param.error);
+      if (!out.contains(key)) out[key] = nb::list();
+      nb::borrow<nb::list>(out[key]).append(item);
+      continue;
     }
-    if (param.fit) out[(param.key + "_FIT").c_str()] = *param.fit;
-    if (param.error) out[(param.key + "_ERR").c_str()] = *param.error;
+    if (out.contains(key)) continue;  // Later duplicates stay in "lines".
+    out[key] = ParValueToPython(value);
+    if (const auto* split = std::get_if<Mjd>(&value)) {
+      out[(param.name + "_I").c_str()] = split->day;
+      out[(param.name + "_F").c_str()] = split->frac;
+    }
+    if (param.fit) out[(param.name + "_FIT").c_str()] = FitToPython(param.fit);
+    if (param.error) {
+      out[(param.name + "_ERR").c_str()] = ErrorToPython(param.error);
+    }
   }
+  out["lines"] = lines;
+  out["crlf"] = file.crlf;
+  out["final_newline"] = file.final_newline;
   return out;
 }
 
@@ -370,26 +521,33 @@ timing::ParValue PythonToParValue(nb::handle value, const std::string& key) {
   return real;
 }
 
-std::optional<std::int64_t> OptionalFit(nb::handle value,
-                                        const std::string& key) {
+std::optional<std::string> FitText(nb::handle value, const std::string& key) {
   if (value.is_none()) return std::nullopt;
+  if (nb::isinstance<nb::str>(value)) return nb::cast<std::string>(value);
   std::int64_t fit = 0;
   if (nb::isinstance<nb::float_>(value) || !nb::try_cast(value, fit)) {
     ThrowTypeError("WRONG TYPE FOR FIT FLAG OF \"" + key + "\". ABORT.");
   }
-  return fit;
+  return std::to_string(fit);
 }
 
-std::optional<double> OptionalError(nb::handle value, const std::string& key) {
+std::optional<std::string> ErrorText(nb::handle value, const std::string& key) {
   if (value.is_none()) return std::nullopt;
+  if (nb::isinstance<nb::str>(value)) return nb::cast<std::string>(value);
   double error = 0.0;
-  if (nb::isinstance<nb::str>(value) || !nb::try_cast(value, error)) {
+  if (!nb::try_cast(value, error)) {
     ThrowTypeError("WRONG TYPE FOR UNCERTAINTY OF \"" + key + "\". ABORT.");
   }
-  return error;
+  return FormatShortest(error);
 }
 
-bool IsDerivedParKey(const nb::dict& meta, const std::string& key) {
+nb::object Get(const nb::dict& meta, const std::string& key) {
+  if (!meta.contains(key.c_str())) return nb::none();
+  return nb::borrow(meta[key.c_str()]);
+}
+
+bool IsReservedParKey(const nb::dict& meta, const std::string& key) {
+  if (key == "lines" || key == "crlf" || key == "final_newline") return true;
   for (std::string_view suffix : {"_ERR", "_FIT", "_I", "_F"}) {
     if (key.size() > suffix.size() && key.ends_with(suffix) &&
         meta.contains(key.substr(0, key.size() - suffix.size()).c_str())) {
@@ -399,57 +557,177 @@ bool IsDerivedParKey(const nb::dict& meta, const std::string& key) {
   return false;
 }
 
+// Applies a typed value to a parameter's text, if it changed.
+void ApplyValue(timing::ParParam& param, nb::handle value,
+                const std::string& key) {
+  const nb::object before =
+      ParValueToPython(timing::TypeParValue(param.name, param.value));
+  if (!before.equal(value)) {
+    param.value =
+        ValueOrThrow(timing::FormatParValue(PythonToParValue(value, key)));
+  }
+}
+
+void ApplyFitAndError(timing::ParParam& param, nb::handle fit, nb::handle error,
+                      const std::string& key) {
+  if (!FitToPython(param.fit).equal(fit)) param.fit = FitText(fit, key);
+  if (!ErrorToPython(param.error).equal(error)) {
+    param.error = ErrorText(error, key);
+  }
+}
+
+// Applies the typed value of a plain parameter (KEY, KEY_I/KEY_F).
+void ApplyPlain(timing::ParParam& param, const nb::dict& meta,
+                const std::string& key) {
+  const timing::ParValue before = timing::TypeParValue(key, param.value);
+  const std::string day_key = key + "_I";
+  const std::string frac_key = key + "_F";
+  const bool has_split =
+      meta.contains(day_key.c_str()) && meta.contains(frac_key.c_str());
+  if (has_split) {
+    const Mjd split{RequireInt(meta, day_key.c_str()),
+                    RequireDouble(meta, frac_key.c_str())};
+    const auto* old = std::get_if<Mjd>(&before);
+    const bool split_changed =
+        old == nullptr || old->day != split.day || old->frac != split.frac;
+    if (split_changed) {
+      param.value = ValueOrThrow(timing::FormatParValue(split));
+      return;
+    }
+  }
+  ApplyValue(param, meta[key.c_str()], key);
+}
+
+timing::ParParam NewParam(const std::string& key, nb::handle value,
+                          nb::handle fit, nb::handle error,
+                          const nb::dict* meta) {
+  timing::ParParam param;
+  param.name = key;
+  const std::string day_key = key + "_I";
+  const std::string frac_key = key + "_F";
+  if (meta != nullptr && meta->contains(day_key.c_str()) &&
+      meta->contains(frac_key.c_str())) {
+    param.value = ValueOrThrow(
+        timing::FormatParValue(Mjd{RequireInt(*meta, day_key.c_str()),
+                                   RequireDouble(*meta, frac_key.c_str())}));
+  } else {
+    param.value =
+        ValueOrThrow(timing::FormatParValue(PythonToParValue(value, key)));
+  }
+  param.fit = FitText(fit, key);
+  param.error = ErrorText(error, key);
+  return param;
+}
+
+std::vector<std::string> Selector(nb::handle item) {
+  std::vector<std::string> out;
+  if (item.is_none()) return out;
+  for (nb::handle token : nb::iter(item)) {
+    out.push_back(nb::cast<std::string>(nb::str(token)));
+  }
+  return out;
+}
+
+nb::dict RequireEntry(nb::handle item, const std::string& key) {
+  if (!nb::isinstance<nb::dict>(item)) {
+    ThrowTypeError("ENTRIES OF \"" + key + "\" MUST BE DICTS. ABORT.");
+  }
+  return nb::borrow<nb::dict>(item);
+}
+
 void WritePar(const nb::dict& meta, const std::filesystem::path& path) {
-  std::vector<timing::ParParam> params;
+  timing::ParFile file;
+  if (meta.contains("crlf")) {
+    file.crlf = PyObject_IsTrue(meta["crlf"].ptr()) == 1;
+  }
+  if (meta.contains("final_newline")) {
+    file.final_newline = PyObject_IsTrue(meta["final_newline"].ptr()) == 1;
+  }
+  std::vector<std::string> seen;
+  std::vector<std::pair<std::string, std::size_t>> used;  // Selector lists.
+  auto used_count = [&](const std::string& key) -> std::size_t& {
+    for (auto& [name, count] : used) {
+      if (name == key) return count;
+    }
+    used.emplace_back(key, 0);
+    return used.back().second;
+  };
+  if (meta.contains("lines")) {
+    for (nb::handle item : nb::iter(meta["lines"])) {
+      const nb::dict entry = RequireEntry(item, "lines");
+      const std::string kind = RequireString(entry, "kind");
+      timing::ParLine line;
+      if (kind == "comment" || kind == "blank") {
+        line.kind = kind == "comment" ? timing::ParLineKind::kComment
+                                      : timing::ParLineKind::kBlank;
+        line.text = RequireString(entry, "text");
+        file.lines.push_back(std::move(line));
+        continue;
+      }
+      if (kind != "param") {
+        ThrowValueError("UNKNOWN PAR LINE KIND \"" + kind + "\". ABORT.");
+      }
+      timing::ParParam& param = line.param;
+      param.name = RequireString(entry, "name");
+      param.selector = Selector(Get(entry, "selector"));
+      param.value = RequireString(entry, "value");
+      param.fit = FitText(Get(entry, "fit"), param.name);
+      param.error = ErrorText(Get(entry, "err"), param.name);
+      param.extra = Selector(Get(entry, "extra"));
+      if (!Get(entry, "raw").is_none()) param.raw = RequireString(entry, "raw");
+      const std::string& key = param.name;
+      if (timing::TakesSelector(key)) {
+        const nb::object list = Get(meta, key);
+        std::size_t& index = used_count(key);
+        if (list.is_none() || !nb::isinstance<nb::list>(list) ||
+            index >= nb::len(list)) {
+          continue;  // Removed.
+        }
+        const nb::dict typed = RequireEntry(list[index++], key);
+        const std::vector<std::string> selector =
+            Selector(Get(typed, "selector"));
+        if (selector != param.selector) param.selector = selector;
+        ApplyValue(param, Require(typed, "value"), key);
+        ApplyFitAndError(param, Get(typed, "fit"), Get(typed, "err"), key);
+      } else if (std::ranges::find(seen, key) != seen.end()) {
+        // A later duplicate: written from its own fields.
+      } else {
+        seen.push_back(key);
+        if (!meta.contains(key.c_str())) continue;  // Removed.
+        ApplyPlain(param, meta, key);
+        ApplyFitAndError(param, Get(meta, key + "_FIT"),
+                         Get(meta, key + "_ERR"), key);
+      }
+      file.lines.push_back(std::move(line));
+    }
+  }
+  // Parameters that are not in "lines" yet.
   for (auto [key_handle, value] : meta) {
     if (!nb::isinstance<nb::str>(key_handle)) {
       ThrowTypeError("PAR KEYS MUST BE STRINGS. ABORT.");
     }
-    auto key = nb::cast<std::string>(key_handle);
-    if (IsDerivedParKey(meta, key)) continue;
-    if (nb::isinstance<nb::list>(value)) {
-      for (nb::handle item : value) {
-        if (!nb::isinstance<nb::dict>(item)) {
-          ThrowTypeError("ENTRIES OF \"" + key + "\" MUST BE DICTS. ABORT.");
-        }
-        const auto entry = nb::borrow<nb::dict>(item);
-        timing::ParParam param;
-        param.key = key;
-        if (entry.contains("selector")) {
-          for (nb::handle token : entry["selector"]) {
-            param.selector.push_back(nb::cast<std::string>(nb::str(token)));
-          }
-        }
-        param.value = PythonToParValue(Require(entry, "value"), key);
-        if (entry.contains("fit")) param.fit = OptionalFit(entry["fit"], key);
-        if (entry.contains("err")) {
-          param.error = OptionalError(entry["err"], key);
-        }
-        params.push_back(std::move(param));
+    const auto key = nb::cast<std::string>(key_handle);
+    if (IsReservedParKey(meta, key)) continue;
+    if (timing::TakesSelector(key) && nb::isinstance<nb::list>(value)) {
+      std::size_t& index = used_count(key);
+      for (; index < nb::len(value); ++index) {
+        const nb::dict typed = RequireEntry(value[index], key);
+        timing::ParLine line;
+        line.param = NewParam(key, Require(typed, "value"), Get(typed, "fit"),
+                              Get(typed, "err"), nullptr);
+        line.param.selector = Selector(Get(typed, "selector"));
+        file.lines.push_back(std::move(line));
       }
       continue;
     }
-    timing::ParParam param;
-    param.key = key;
-    const std::string day_key = key + "_I";
-    const std::string frac_key = key + "_F";
-    if (meta.contains(day_key.c_str()) && meta.contains(frac_key.c_str())) {
-      param.value = Mjd{RequireInt(meta, day_key.c_str()),
-                        RequireDouble(meta, frac_key.c_str())};
-    } else {
-      param.value = PythonToParValue(value, key);
-    }
-    const std::string fit_key = key + "_FIT";
-    const std::string error_key = key + "_ERR";
-    if (meta.contains(fit_key.c_str())) {
-      param.fit = OptionalFit(meta[fit_key.c_str()], key);
-    }
-    if (meta.contains(error_key.c_str())) {
-      param.error = OptionalError(meta[error_key.c_str()], key);
-    }
-    params.push_back(std::move(param));
+    if (std::ranges::find(seen, key) != seen.end()) continue;
+    seen.push_back(key);
+    timing::ParLine line;
+    line.param = NewParam(key, value, Get(meta, key + "_FIT"),
+                          Get(meta, key + "_ERR"), &meta);
+    file.lines.push_back(std::move(line));
   }
-  ThrowIfError(timing::WritePar(path, params));
+  ThrowIfError(timing::WritePar(path, file));
 }
 
 }  // namespace
@@ -464,7 +742,12 @@ also come as KEY_I (int) and KEY_F (the fraction), which keep every digit.
 Jump and noise parameters (JUMP, EFAC, EQUAD, ECORR, T2EFAC, ...) give a
 list of dicts with selector (e.g. ["-fe", "L-wide"] or ["MJD", "a", "b"]),
 value, fit and err. Unknown keys are kept; values that are not numbers are
-kept as text.
+kept as text. If a name appears more than once, the first is used.
+
+lines holds every line in order: parameters (with their text: name,
+selector, value, fit, err, extra and raw), comments and blank lines; crlf
+and final_newline record the line style. writepar uses them to reproduce
+the file byte for byte.
 
 Args:
     path: Path to the file.
@@ -479,9 +762,11 @@ Raises:
   m.def("writepar", &WritePar, nb::arg("meta"), nb::arg("path"),
         R"(Writes a TEMPO/TEMPO2 par file.
 
-Each parameter is written as "KEY VALUE [FIT] [ERROR]", from KEY_I and
-KEY_F when present. The file is written atomically: on any error, nothing
-is left at path.
+The lines in meta["lines"] are written as they were, except parameters
+whose typed values changed, which are reformatted, and parameters removed
+from meta, which are dropped. Parameters that are not in lines are added at
+the end, as "KEY VALUE [FIT] [ERROR]" (from KEY_I and KEY_F when present).
+The file is written atomically: on any error, nothing is left at path.
 
 Args:
     meta: The parameters, as returned by readpar.
@@ -498,11 +783,13 @@ Args:
     path: Path to the file.
 
 Returns:
-    One (metadata, coefficients) pair per block. TMID comes as an integer
-    day tmidi, a fractional day tmidf and the derived float tmid. doppler
-    is a fraction (the file stores units of 1e-4). doppler, log10rms and
-    binphz are None when absent. obs is an int for numeric site codes and a
-    str otherwise.
+    One (metadata, coefficients) pair per block. TMID and the reference
+    phase come as an integer part (tmidi, refphzi), a fraction (tmidf,
+    refphzf) and a derived float (tmid, refphz). doppler is a fraction (the
+    file stores units of 1e-4). doppler, log10rms, binphz and binfreq are
+    None when absent; obs is the site code as text. raw holds the block's
+    lines as read, and crlf and final_newline the file's line style, so
+    that an unchanged file is written back byte for byte.
 
 Raises:
     TypeError: If path is not a path.
@@ -511,8 +798,11 @@ Raises:
   m.def("writepolycos", &WritePolycos, nb::arg("polycos"), nb::arg("path"),
         R"(Writes a TEMPO polycos file, in TEMPO's column layout.
 
-TMID is written from tmidi and tmidf when present. The file is written
-atomically: on any error, nothing is left at path.
+A block whose values match its raw lines is written as it was; any other
+block is written in TEMPO's layout, with TMID and the reference phase from
+their integer parts and fractions when present. The line style comes from
+the first block. The file is written atomically: on any error, nothing is
+left at path.
 
 Args:
     polycos: (metadata, coefficients) pairs, as returned by readpolycos.
@@ -524,41 +814,44 @@ Raises:
         of coefficients.
     OSError: If the file cannot be written.)");
   m.def("readtoas", &ReadToas, nb::arg("path"),
-        nb::arg("fmt").none() = nb::none(),
-        R"(Reads times of arrival (TOAs).
+        R"(Reads a times-of-arrival (TOA) file.
 
-TEMPO2 ("FORMAT 1"), Princeton, Parkes and ITOA formats are supported, as
-described in TEMPO's toa.txt. Comment lines, command lines (MODE, FORMAT,
-INCLUDE, JUMP, ...) and blank lines are skipped.
+TEMPO2 ("FORMAT 1"), Princeton, Parkes and ITOA lines are supported, as
+described in TEMPO's toa.txt; each line's format is recognised from its
+layout, as PINT does, and a "FORMAT 1" command switches to TEMPO2.
 
 Args:
     path: Path to the file.
-    fmt: "tempo2", "princeton", "parkes" or "itoa" for every TOA line. If
-        None, each line's format is recognised from its layout, as PINT
-        does, and a "FORMAT 1" line switches to TEMPO2 format.
 
 Returns:
-    One dict per TOA, with toamjdi (int) and toamjdf (float) for the TOA,
-    toaerr (us), freq (MHz), dm, obs, name, flags (the TEMPO2 flags, in
-    file order, without the leading "-") and format.
+    One dict per line, in order, with kind "toa", "command", "comment" or
+    "blank", and eol, the line's terminator ("" after a last line without
+    one). Other lines keep their text. A TOA has format, name, freq (MHz),
+    toamjdi (int) and toamjdf (float) for the TOA, toaerr (us), obs, dm
+    (DM correction, Princeton and ITOA) and phase (phase offset, Parkes),
+    each None when absent, flags (the TEMPO2 flags, in order, without the
+    leading "-"), decimals (the digits written after the point) and raw,
+    the line as read, so that writetoas reproduces the file byte for byte.
 
 Raises:
     TypeError: If path is not a path.
-    ValueError: If a line is not a valid TOA, or fmt is unknown.
+    ValueError: If a line is not a valid TOA, command or comment.
     OSError: If the file cannot be read.)");
   m.def("writetoas", &WriteToas, nb::arg("toas"), nb::arg("path"),
         nb::arg("fmt").none() = nb::none(),
-        R"(Writes times of arrival (TOAs).
+        R"(Writes a times-of-arrival (TOA) file.
 
-TEMPO2 files start with a "FORMAT 1" line; TEMPO2 cannot be mixed with the
-other formats. The file is written atomically: on any error, nothing is
-left at path.
+A TOA whose fields match its raw text is written as it was; any other TOA
+is formatted afresh, and an error is raised rather than shifting columns
+if a field does not fit. Other lines are written verbatim. The file is
+written atomically: on any error, nothing is left at path.
 
 Args:
-    toas: TOAs, as returned by readtoas.
+    toas: Lines, as returned by readtoas.
     path: Path of the file to write.
-    fmt: The format to write every TOA in. If None, each TOA's format key
-        is used (TEMPO2 if absent).
+    fmt: "tempo2", "princeton", "parkes" or "itoa" to convert every TOA to
+        that format (a "FORMAT 1" line is added for TEMPO2 if there is
+        none). If None, each TOA keeps its format.
 
 Raises:
     TypeError: If path is not a path, or a value has the wrong type.
@@ -575,7 +868,7 @@ Args:
     path: Path to the file.
 
 Returns:
-    endian, ntoas, and float64 arrays barytoas, postfitphz, postfittime,
+    endian, markersize (4 or 8), ntoas, and float64 arrays barytoas, postfitphz, postfittime,
     uncertainty (in seconds), prefitphz and the derived prefittime (prefit
     phase times the period implied by the postfit residuals). orbitphz,
     baryfreq, weight and ddm are present only when not all zero.
@@ -585,7 +878,9 @@ Raises:
     ValueError: If the file is not a residuals file, or is truncated.
     OSError: If the file cannot be read.)");
   m.def("writeresiduals", &WriteResiduals, nb::arg("res"), nb::arg("path"),
-        R"(Writes TEMPO binary residuals, with 4-byte record markers.
+        R"(Writes TEMPO binary residuals.
+
+Record markers are res["markersize"] bytes long (4 if absent).
 
 Missing optional columns (orbitphz, baryfreq, weight, ddm) are written as
 zeros; derived keys are ignored. The file is written atomically: on any

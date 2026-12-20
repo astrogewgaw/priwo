@@ -2,7 +2,9 @@
 
 #include "priwo/timing/parfile.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -59,10 +61,10 @@ constexpr std::array<std::string_view, 6> kSplitPrefixes = {
     "GLEP_", "DMXR1_", "DMXR2_", "DMXEP_", "SWXR1_", "SWXR2_",
 };
 
-constexpr std::array<std::string_view, 15> kSelectorKeys = {
-    "JUMP",    "EFAC",    "EQUAD",   "ECORR",  "T2EFAC",
-    "T2EQUAD", "T2ECORR", "TNECORR", "TNEF",   "TNEQ",
-    "DMEFAC",  "DMEQUAD", "DMJUMP",  "FDJUMP", "TNGLOBALEF",
+// As in Rust's priwo (timing/par.rs, is_mask).
+constexpr std::array<std::string_view, 13> kSelectorKeys = {
+    "JUMP",    "EFAC", "EQUAD", "T2EFAC", "T2EQUAD", "ECORR",   "T2ECORR",
+    "TNECORR", "TNEF", "TNEQ",  "DMJUMP", "DMEFAC",  "DMEQUAD",
 };
 
 template <std::size_t size>
@@ -74,108 +76,14 @@ bool Contains(const std::array<std::string_view, size>& keys,
   return false;
 }
 
-bool IsFitFlag(std::string_view token) {
-  return token.size() == 1 && token[0] >= '0' && token[0] <= '3';
-}
+bool IsNumber(std::string_view text) { return ParseDouble(text, "").ok(); }
 
-std::string Join(const std::vector<std::string_view>& tokens,
-                 std::size_t start) {
-  std::string out;
-  for (std::size_t i = start; i < tokens.size(); ++i) {
-    if (!out.empty()) out += ' ';
-    out += tokens[i];
+bool IsDigits(std::string_view text) {
+  if (text.empty()) return false;
+  for (char c : text) {
+    if (c < '0' || c > '9') return false;
   }
-  return out;
-}
-
-// Types a value token for `key`.
-ParValue TypeValue(std::string_view key, std::string_view token) {
-  if (Contains(kStringKeys, key)) return std::string(token);
-  if (Contains(kIntKeys, key)) {
-    const StatusOr<std::int64_t> integer = ParseInt(token, key);
-    if (integer.ok()) return *integer;
-  }
-  if (IsSplitKey(key)) {
-    const StatusOr<Mjd> split = ParseMjd(token, key);
-    if (split.ok()) return *split;
-  }
-  const StatusOr<double> real = ParseDouble(token, key);
-  if (real.ok()) return *real;
-  return std::string(token);
-}
-
-// Parses the optional "[FIT] [ERROR]" tokens. Returns false if they do not
-// fit that pattern.
-bool ParseTrailing(const std::vector<std::string_view>& tokens,
-                   std::size_t start, ParParam& param) {
-  const std::size_t count = tokens.size() - start;
-  if (count == 0) return true;
-  if (count == 1) {
-    if (IsFitFlag(tokens[start])) {
-      param.fit = tokens[start][0] - '0';
-      return true;
-    }
-    const StatusOr<double> error = ParseDouble(tokens[start], param.key);
-    if (!error.ok()) return false;
-    param.error = *error;
-    return true;
-  }
-  if (count == 2 && IsFitFlag(tokens[start])) {
-    const StatusOr<double> error = ParseDouble(tokens[start + 1], param.key);
-    if (!error.ok()) return false;
-    param.fit = tokens[start][0] - '0';
-    param.error = *error;
-    return true;
-  }
-  return false;
-}
-
-// The number of selector tokens at the start of `tokens` for a jump/noise
-// parameter: "-flag value", "MJD a b", "FREQ a b", "TEL x" or "NAME x".
-std::size_t SelectorLength(const std::vector<std::string_view>& tokens) {
-  if (tokens.size() < 2) return 0;
-  const std::string first = ToUpper(tokens[1]);
-  if (tokens[1].size() > 1 && tokens[1][0] == '-' &&
-      !ParseDouble(tokens[1], "").ok()) {
-    return 2;
-  }
-  if (first == "MJD" || first == "FREQ") return 3;
-  if (first == "TEL" || first == "NAME") return 2;
-  return 0;
-}
-
-StatusOr<ParParam> ParseLine(std::string_view line) {
-  const std::vector<std::string_view> tokens = SplitWhitespace(line);
-  ParParam param;
-  param.key = std::string(tokens[0]);
-  std::size_t next = 1;
-  if (TakesSelector(param.key)) {
-    const std::size_t length = SelectorLength(tokens);
-    if (tokens.size() < 1 + length) {
-      return InvalidArgumentError("INCOMPLETE SELECTOR IN PAR LINE: \"" +
-                                  std::string(line) + "\". ABORT.");
-    }
-    for (std::size_t i = 1; i < 1 + length; ++i) {
-      param.selector.emplace_back(tokens[i]);
-    }
-    next += length;
-  }
-  if (next >= tokens.size()) {
-    if (!param.selector.empty()) {
-      return InvalidArgumentError("MISSING VALUE IN PAR LINE: \"" +
-                                  std::string(line) + "\". ABORT.");
-    }
-    param.value = std::string();
-    return param;
-  }
-  param.value = TypeValue(param.key, tokens[next]);
-  if (!ParseTrailing(tokens, next + 1, param)) {
-    // Not "VALUE [FIT] [ERROR]": keep everything after the key as text.
-    param.value = Join(tokens, next);
-    param.fit.reset();
-    param.error.reset();
-  }
-  return param;
+  return true;
 }
 
 std::string Left(std::string_view text, std::size_t width) {
@@ -189,90 +97,169 @@ std::string Right(std::string_view text, std::size_t width) {
   return std::string(width - text.size(), ' ') + std::string(text);
 }
 
-StatusOr<std::string> FormatValue(const ParParam& param) {
-  if (const auto* text = std::get_if<std::string>(&param.value)) {
-    if (text->find('\n') != std::string::npos) {
-      return InvalidArgumentError("NEWLINE IN VALUE OF \"" + param.key +
-                                  "\". ABORT.");
-    }
-    return *text;
-  }
-  if (const auto* integer = std::get_if<std::int64_t>(&param.value)) {
-    return StrFormat("%" PRId64, *integer);
-  }
-  if (const auto* real = std::get_if<double>(&param.value)) {
-    return FormatShortest(*real);
-  }
-  const Mjd& split = std::get<Mjd>(param.value);
-  if (!(split.frac >= 0.0 && split.frac < 1.0)) {
-    return InvalidArgumentError("FRACTION OF \"" + param.key +
-                                "\" MUST BE IN [0, 1). ABORT.");
-  }
-  return FormatMjdShortest(split, 1);
-}
-
 }  // namespace
 
-bool TakesSelector(std::string_view key) {
-  return Contains(kSelectorKeys, key);
+bool TakesSelector(std::string_view name) {
+  const std::string upper = ToUpper(name);
+  if (Contains(kSelectorKeys, upper)) return true;
+  return upper.starts_with("FD") && upper.ends_with("JUMP");
 }
 
-bool IsSplitKey(std::string_view key) {
-  if (Contains(kSplitKeys, key)) return true;
+bool IsSplitKey(std::string_view name) {
+  if (Contains(kSplitKeys, name)) return true;
   for (std::string_view prefix : kSplitPrefixes) {
-    if (key.starts_with(prefix)) return true;
+    if (name.starts_with(prefix)) return true;
   }
   return false;
 }
 
-StatusOr<std::vector<ParParam>> ParsePar(std::string_view text) {
-  std::vector<ParParam> params;
-  for (std::string_view line : SplitLines(text)) {
-    const std::string_view trimmed = Trim(line);
-    if (trimmed.empty() || trimmed.starts_with('#') ||
-        trimmed.starts_with("C ")) {
-      continue;
-    }
-    PRIWO_ASSIGN_OR_RETURN(ParParam param, ParseLine(trimmed));
-    params.push_back(std::move(param));
-  }
-  return params;
+bool ParParam::SameFields(const ParParam& other) const {
+  return name == other.name && selector == other.selector &&
+         value == other.value && fit == other.fit && error == other.error &&
+         extra == other.extra;
 }
 
-StatusOr<std::string> FormatPar(const std::vector<ParParam>& params) {
+ParParam ParseParam(std::string_view line) {
+  const std::vector<std::string_view> tokens = SplitWhitespace(line);
+  ParParam param;
+  param.raw = std::string(line);
+  if (tokens.empty()) return param;
+  param.name = std::string(tokens[0]);
+  std::size_t next = 1;
+  if (TakesSelector(param.name) && next < tokens.size()) {
+    const std::string_view first = tokens[next];
+    std::size_t count = 0;
+    if (first.starts_with('-') && !IsNumber(first)) {
+      count = 2;
+    } else {
+      const std::string upper = ToUpper(first);
+      if (upper == "MJD" || upper == "FREQ") count = 3;
+      if (upper == "TEL" || upper == "NAME") count = 2;
+    }
+    count = std::min(count, tokens.size() - next);
+    for (std::size_t i = 0; i < count; ++i) {
+      param.selector.emplace_back(tokens[next + i]);
+    }
+    next += count;
+  }
+  if (next < tokens.size()) param.value = std::string(tokens[next++]);
+  const std::size_t more = tokens.size() - next;
+  if (more == 1) {
+    const std::string_view token = tokens[next];
+    if (token.size() == 1 && IsDigits(token)) {
+      param.fit = std::string(token);
+    } else {
+      param.error = std::string(token);
+    }
+  } else if (more >= 2) {
+    param.fit = std::string(tokens[next]);
+    param.error = std::string(tokens[next + 1]);
+    for (std::size_t i = next + 2; i < tokens.size(); ++i) {
+      param.extra.emplace_back(tokens[i]);
+    }
+  }
+  return param;
+}
+
+std::string FormatParam(const ParParam& param) {
+  if (param.raw && ParseParam(*param.raw).SameFields(param)) {
+    return *param.raw;
+  }
+  std::string head = param.name;
+  for (const std::string& token : param.selector) head += " " + token;
+  std::string line = Left(head, 15) + " " + Right(param.value, 25);
+  if (param.fit) {
+    line += " " + Right(*param.fit, 2);
+  } else if (param.error) {
+    line += "   ";
+  }
+  if (param.error) line += " " + Right(*param.error, 20);
+  for (const std::string& token : param.extra) line += " " + token;
+  return line;
+}
+
+StatusOr<ParFile> ParsePar(std::string_view text) {
+  ParFile file;
+  file.crlf = text.find("\r\n") != std::string_view::npos;
+  file.final_newline = text.empty() || text.back() == '\n';
+  for (std::string_view line : SplitLines(text)) {
+    ParLine entry;
+    std::string_view start = line;
+    while (!start.empty() &&
+           std::isspace(static_cast<unsigned char>(start.front())) != 0) {
+      start.remove_prefix(1);
+    }
+    if (start.empty()) {
+      entry.kind = ParLineKind::kBlank;
+      entry.text = std::string(line);
+    } else if (start.starts_with('#') || line == "C" ||
+               line.starts_with("C ")) {
+      entry.kind = ParLineKind::kComment;
+      entry.text = std::string(line);
+    } else {
+      entry.param = ParseParam(line);
+    }
+    file.lines.push_back(std::move(entry));
+  }
+  return file;
+}
+
+std::string FormatPar(const ParFile& file) {
+  const std::string eol = file.crlf ? "\r\n" : "\n";
   std::string out;
-  for (const ParParam& param : params) {
-    if (param.key.empty() ||
-        param.key.find_first_of(" \t\n") != std::string::npos) {
-      return InvalidArgumentError("INVALID PAR KEY \"" + param.key +
-                                  "\". ABORT.");
-    }
-    PRIWO_ASSIGN_OR_RETURN(const std::string value, FormatValue(param));
-    std::string head = param.key;
-    for (const std::string& token : param.selector) head += " " + token;
-    std::string line = Left(head, 12) + " " + Right(value, 24);
-    if (const std::optional<std::int64_t>& fit = param.fit) {
-      line += StrFormat("  %" PRId64, fit.value());
-    }
-    if (const std::optional<double>& error = param.error) {
-      line += "  " + Right(FormatShortest(error.value()), 20);
-    }
-    while (!line.empty() && line.back() == ' ') line.pop_back();
-    out += line;
-    out += '\n';
+  for (std::size_t i = 0; i < file.lines.size(); ++i) {
+    const ParLine& line = file.lines[i];
+    out +=
+        line.kind == ParLineKind::kParam ? FormatParam(line.param) : line.text;
+    if (i + 1 < file.lines.size() || file.final_newline) out += eol;
   }
   return out;
 }
 
-StatusOr<std::vector<ParParam>> ReadPar(const std::filesystem::path& path) {
+StatusOr<ParFile> ReadPar(const std::filesystem::path& path) {
   PRIWO_ASSIGN_OR_RETURN(const std::string text, ReadWholeFile(path));
   return ParsePar(text);
 }
 
-Status WritePar(const std::filesystem::path& path,
-                const std::vector<ParParam>& params) {
-  PRIWO_ASSIGN_OR_RETURN(const std::string text, FormatPar(params));
-  return WriteWholeFile(path, text);
+Status WritePar(const std::filesystem::path& path, const ParFile& file) {
+  return WriteWholeFile(path, FormatPar(file));
+}
+
+ParValue TypeParValue(std::string_view name, std::string_view text) {
+  const std::string upper = ToUpper(name);
+  if (Contains(kStringKeys, upper)) return std::string(text);
+  if (Contains(kIntKeys, upper)) {
+    const StatusOr<std::int64_t> integer = ParseInt(text, name);
+    if (integer.ok()) return *integer;
+  }
+  if (IsSplitKey(upper)) {
+    const StatusOr<Mjd> split = ParseMjd(text, name);
+    if (split.ok()) return *split;
+  }
+  const StatusOr<double> real = ParseDouble(text, name);
+  if (real.ok()) return *real;
+  return std::string(text);
+}
+
+StatusOr<std::string> FormatParValue(const ParValue& value) {
+  if (const auto* text = std::get_if<std::string>(&value)) {
+    if (text->empty() || text->find_first_of(" \t\r\n") != std::string::npos) {
+      return InvalidArgumentError(
+          "PAR VALUES MUST BE NON-EMPTY WITHOUT SPACES. ABORT.");
+    }
+    return *text;
+  }
+  if (const auto* integer = std::get_if<std::int64_t>(&value)) {
+    return StrFormat("%" PRId64, *integer);
+  }
+  if (const auto* real = std::get_if<double>(&value)) {
+    return FormatShortest(*real);
+  }
+  const Mjd& split = std::get<Mjd>(value);
+  if (!(split.frac >= 0.0 && split.frac < 1.0)) {
+    return InvalidArgumentError("PAR FRACTIONS MUST BE IN [0, 1). ABORT.");
+  }
+  return FormatMjdShortest(split, 1);
 }
 
 }  // namespace priwo::timing

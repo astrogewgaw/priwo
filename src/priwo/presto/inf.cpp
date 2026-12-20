@@ -25,7 +25,6 @@ constexpr std::string_view kEpochLabel = "Epoch of observation (MJD)";
 constexpr std::string_view kOnOffPrefix = "On/Off bin pair #";
 constexpr std::string_view kArtificial = "None (Artificial Data Set)";
 constexpr std::size_t kEqualsColumn = 40;
-constexpr std::size_t kMaxNumOnOff = 40;  // PRESTO's MAXNUMONOFF.
 
 struct Spec {
   std::string_view label;
@@ -44,8 +43,7 @@ constexpr std::array kSpecs = {
     Spec{"Data observed by", "observer", InfKind::kString, ""},
     Spec{"Barycentered?           (1 yes, 0 no)", "barycentered",
          InfKind::kFlag, ""},
-    Spec{"Number of bins in the time series", "nsamples", InfKind::kInt,
-         "%-11.0f"},
+    Spec{"Number of bins in the time series", "nsamples", InfKind::kInt, ""},
     Spec{"Width of each time series bin (sec)", "samptime", InfKind::kDouble,
          "%.15g"},
     Spec{"Any breaks in the data? (1 yes, 0 no)", "breaks", InfKind::kFlag, ""},
@@ -55,7 +53,7 @@ constexpr std::array kSpecs = {
     Spec{"Central freq of low channel (MHz)", "cfreq", InfKind::kDouble,
          "%.12g"},
     Spec{"Total bandwidth (MHz)", "bw", InfKind::kDouble, "%.12g"},
-    Spec{"Number of channels", "nchannels", InfKind::kInt, "%lld"},
+    Spec{"Number of channels", "nchannels", InfKind::kInt, ""},
     Spec{"Channel bandwidth (MHz)", "chanwidth", InfKind::kDouble, "%.12g"},
     Spec{"Field-of-view diameter (arcsec)", "fov", InfKind::kDouble, "%.2f"},
     Spec{"Central energy (kev)", "cE", InfKind::kDouble, "%.1f"},
@@ -107,13 +105,7 @@ std::string QuoteList(const std::vector<std::string>& names) {
 }
 
 bool IsOnOffLabel(std::string_view label) {
-  if (!label.starts_with(kOnOffPrefix)) return false;
-  const std::string_view rest = Trim(label.substr(kOnOffPrefix.size()));
-  if (rest.empty()) return false;
-  for (char c : rest) {
-    if (c < '0' || c > '9') return false;
-  }
-  return true;
+  return label.starts_with("On/Off bin pair");
 }
 
 Status InvalidValue(std::string_view value, std::string_view label) {
@@ -121,16 +113,15 @@ Status InvalidValue(std::string_view value, std::string_view label) {
                               Quote(label) + ". ABORT.");
 }
 
+// "on, off": PRESTO writes them with "%-11.0f", so they are parsed as
+// numbers and truncated to integers.
 StatusOr<OnOff> ParseOnOff(std::string_view value, std::string_view label) {
   const std::size_t comma = value.find(',');
-  if (comma == std::string_view::npos ||
-      value.find(',', comma + 1) != std::string_view::npos) {
-    return InvalidValue(value, label);
-  }
-  const StatusOr<std::int64_t> on = ParseInt(value.substr(0, comma), label);
-  const StatusOr<std::int64_t> off = ParseInt(value.substr(comma + 1), label);
+  if (comma == std::string_view::npos) return InvalidValue(value, label);
+  const StatusOr<double> on = ParseDouble(value.substr(0, comma), label);
+  const StatusOr<double> off = ParseDouble(value.substr(comma + 1), label);
   if (!on.ok() || !off.ok()) return InvalidValue(value, label);
-  return OnOff{*on, *off};
+  return OnOff{static_cast<std::int64_t>(*on), static_cast<std::int64_t>(*off)};
 }
 
 StatusOr<InfValue> ParseValue(const Spec& spec, std::string_view value) {
@@ -143,6 +134,12 @@ StatusOr<InfValue> ParseValue(const Spec& spec, std::string_view value) {
       return InfValue(*flag != 0);
     }
     case InfKind::kInt: {
+      if (spec.name == "nsamples") {
+        // Written with "%-11.0f": read as a number.
+        const StatusOr<double> number = ParseDouble(value, spec.label);
+        if (!number.ok()) return InvalidValue(value, spec.label);
+        return InfValue(static_cast<std::int64_t>(*number));
+      }
       const StatusOr<std::int64_t> number = ParseInt(value, spec.label);
       if (!number.ok()) return InvalidValue(value, spec.label);
       return InfValue(*number);
@@ -156,16 +153,36 @@ StatusOr<InfValue> ParseValue(const Spec& spec, std::string_view value) {
   return InvalidValue(value, spec.label);
 }
 
-// The keys PRESTO writes for this telescope and band, in order. "mjd" is the
-// epoch; "breaks" and "onoffs" are optional.
-StatusOr<std::vector<std::string_view>> OrderedNames(const Inf& inf) {
+std::string BandName(const Inf& inf) {
+  const InfValue* value = inf.Find("emband");
+  if (value == nullptr) return "";
+  const auto* band = std::get_if<std::string>(value);
+  return band != nullptr ? *band : "";
+}
+
+bool IsArtificial(const Inf& inf) {
   const InfValue* telescope = inf.Find("telescope");
-  if (telescope == nullptr) {
+  const auto* name =
+      telescope == nullptr ? nullptr : std::get_if<std::string>(telescope);
+  return name != nullptr && *name == kArtificial;
+}
+
+// The fields of an EM band, in PRESTO's order.
+std::vector<std::string_view> BandNames(std::string_view band) {
+  if (band == "Radio") {
+    return {"beamdiam", "dm", "cfreq", "bw", "nchannels", "chanwidth"};
+  }
+  if (band == "X-ray" || band == "Gamma") return {"fov", "cE", "bpE"};
+  return {"filter", "fov", "cwaveln", "bandpass"};
+}
+
+// The keys PRESTO writes for this telescope and band, in order. "mjd" is the
+// epoch; "breaks" and "onoffs" are written from the on/off pairs.
+StatusOr<std::vector<std::string_view>> OrderedNames(const Inf& inf) {
+  if (inf.Find("telescope") == nullptr) {
     return InvalidArgumentError("MISSING KEY 'telescope'. ABORT.");
   }
-  const auto* telescope_name = std::get_if<std::string>(telescope);
-  const bool artificial =
-      telescope_name != nullptr && *telescope_name == kArtificial;
+  const bool artificial = IsArtificial(inf);
   std::vector<std::string_view> names = {"filename", "telescope"};
   if (!artificial) {
     names.insert(names.end(), {"instrument", "object", "ra", "dec", "observer",
@@ -173,24 +190,12 @@ StatusOr<std::vector<std::string_view>> OrderedNames(const Inf& inf) {
   }
   names.insert(names.end(), {"nsamples", "samptime", "breaks", "onoffs"});
   if (!artificial) {
-    names.emplace_back("emband");
-    const InfValue* band_value = inf.Find("emband");
-    if (band_value == nullptr) {
+    if (inf.Find("emband") == nullptr) {
       return InvalidArgumentError("MISSING KEY 'emband'. ABORT.");
     }
-    const auto* band = std::get_if<std::string>(band_value);
-    const std::string band_name = band != nullptr ? *band : "";
-    if (band_name == "X-ray" || band_name == "Gamma") {
-      names.insert(names.end(), {"fov", "cE", "bpE"});
-    } else if (band_name == "IR" || band_name == "UV" ||
-               band_name == "Optical") {
-      names.insert(names.end(), {"filter", "fov", "cwaveln", "bandpass"});
-    } else if (band_name == "Radio") {
-      names.insert(names.end(),
-                   {"beamdiam", "dm", "cfreq", "bw", "nchannels", "chanwidth"});
-    } else {
-      return InvalidArgumentError("INVALID EM BAND " + Quote(band_name) +
-                                  ". ABORT.");
+    names.emplace_back("emband");
+    for (std::string_view name : BandNames(BandName(inf))) {
+      names.push_back(name);
     }
   }
   names.emplace_back("analyst");
@@ -209,12 +214,11 @@ StatusOr<std::string> FormatValue(const Spec& spec, const InfValue& value) {
     case InfKind::kString: {
       const auto* text = std::get_if<std::string>(&value);
       if (text == nullptr) break;
-      const std::string_view trimmed = Trim(*text);
-      if (trimmed.find('\n') != std::string_view::npos) {
+      if (text->find('\n') != std::string::npos) {
         return InvalidArgumentError("NEWLINE IN VALUE FOR " + Quote(spec.name) +
                                     ". ABORT.");
       }
-      return trimmed.empty() ? std::string("Unknown") : std::string(trimmed);
+      return *text;
     }
     case InfKind::kFlag: {
       const auto* flag = std::get_if<bool>(&value);
@@ -225,12 +229,13 @@ StatusOr<std::string> FormatValue(const Spec& spec, const InfValue& value) {
     case InfKind::kDouble: {
       double number = 0.0;
       if (const auto* integer = std::get_if<std::int64_t>(&value)) {
-        if (spec.name == "nchannels") {
-          return StrFormat("%" PRId64, *integer);
+        if (spec.kind == InfKind::kInt) {
+          return StrFormat(spec.name == "nsamples" ? "%-11" PRId64 : "%" PRId64,
+                           *integer);
         }
         number = static_cast<double>(*integer);
       } else if (const auto* real = std::get_if<double>(&value)) {
-        if (spec.name == "nchannels") break;  // Must be an integer.
+        if (spec.kind == InfKind::kInt) break;  // Must be an integer.
         number = *real;
       } else {
         break;
@@ -240,6 +245,16 @@ StatusOr<std::string> FormatValue(const Spec& spec, const InfValue& value) {
   }
   return TypeMismatchError("WRONG TYPE FOR KEY " + Quote(spec.name) +
                            ". ABORT.");
+}
+
+// Applies the pre-2014 labels.
+std::string Label(std::string_view label, bool legacy) {
+  std::string out(label);
+  if (!legacy) return out;
+  for (const auto& [old_label, current] : kLegacyLabels) {
+    if (out == current) out = old_label;
+  }
+  return out;
 }
 
 }  // namespace
@@ -257,64 +272,101 @@ std::optional<InfKind> LookupInfName(std::string_view name) {
   return spec->kind;
 }
 
-StatusOr<Inf> ParseInf(std::string_view text) {
+StatusOr<Inf> ParseInf(std::string_view raw_text) {
   Inf inf;
-  std::vector<std::string_view> notes;
-  bool in_notes = false;
-  for (std::string_view line : SplitLines(text)) {
-    if (in_notes) {
-      notes.push_back(line);
-      continue;
+  inf.crlf = raw_text.find("\r\n") != std::string_view::npos;
+  std::string normalised(raw_text);
+  if (inf.crlf) {
+    std::string out;
+    for (std::size_t i = 0; i < normalised.size(); ++i) {
+      if (normalised[i] == '\r' && i + 1 < normalised.size() &&
+          normalised[i + 1] == '\n') {
+        continue;
+      }
+      out += normalised[i];
     }
-    if (Trim(line) == kNotes) {
-      in_notes = true;
-      continue;
-    }
+    normalised = std::move(out);
+  }
+  const std::string_view text = normalised;
+  const std::size_t notes_at = text.find(" " + std::string(kNotes));
+  if (notes_at == std::string_view::npos) {
+    return InvalidArgumentError("NO " + Quote(kNotes) +
+                                " LINE IN INF FILE. ABORT.");
+  }
+  bool seen_epoch = false;
+  for (std::string_view line : SplitLines(text.substr(0, notes_at))) {
     if (Trim(line).empty()) continue;
-    std::string_view label;
-    std::string_view value;
-    if (line.size() > kEqualsColumn && line[kEqualsColumn] == '=') {
-      label = line.substr(0, kEqualsColumn);
-      value = line.substr(kEqualsColumn + 1);
-    } else {
-      const std::size_t equals = line.rfind('=');
+    std::size_t equals = kEqualsColumn;
+    if (line.size() <= kEqualsColumn || line[kEqualsColumn] != '=') {
+      equals = line.rfind('=');
       if (equals == std::string_view::npos) {
         return InvalidArgumentError("INVALID LINE: " + Quote(line) +
                                     " IN INF FILE. ABORT.");
       }
-      label = line.substr(0, equals);
-      value = line.substr(equals + 1);
     }
-    label = Trim(label);
-    value = Trim(value);
+    std::string_view label = Trim(line.substr(0, equals));
+    std::string_view value = Trim(line.substr(equals + 1));
+    if (value.empty()) value = "Unknown";
     for (const auto& [legacy, current] : kLegacyLabels) {
-      if (label == legacy) label = current;
+      if (label == legacy) {
+        label = current;
+        inf.legacy_labels = true;
+      }
     }
     if (IsOnOffLabel(label)) {
       PRIWO_ASSIGN_OR_RETURN(const OnOff pair, ParseOnOff(value, label));
       inf.onoffs.push_back(pair);
     } else if (label == kEpochLabel) {
+      const std::size_t dot = value.find('.');
       const StatusOr<Mjd> mjd = ParseMjd(value, label);
-      if (!mjd.ok()) return InvalidValue(value, label);
-      inf.fields.emplace_back("mjd", *mjd);
+      if (dot == std::string_view::npos || !mjd.ok()) {
+        return InvalidValue(value, label);
+      }
+      inf.fields.push_back({"mjd", *mjd});
+      seen_epoch = true;
     } else if (const Spec* spec = SpecForLabel(label)) {
       PRIWO_ASSIGN_OR_RETURN(InfValue parsed, ParseValue(*spec, value));
-      inf.fields.emplace_back(std::string(spec->name), std::move(parsed));
+      inf.fields.push_back({std::string(spec->name), std::move(parsed)});
     } else {
       return InvalidArgumentError("UNKNOWN KEY: " + Quote(label) +
                                   " IN INF FILE. ABORT.");
     }
   }
-  if (!in_notes) {
-    return InvalidArgumentError("NO " + Quote(kNotes) +
-                                " LINE IN INF FILE. ABORT.");
+  // The breaks flag follows the on/off pairs, as in PRESTO.
+  for (InfField& field : inf.fields) {
+    if (field.name == "breaks") field.value = !inf.onoffs.empty();
   }
-  for (std::string_view note : notes) {
-    const std::string_view trimmed = Trim(note);
-    if (trimmed.empty()) continue;
-    if (!inf.notes.empty()) inf.notes += '\n';
-    inf.notes += trimmed;
+  if (!IsArtificial(inf) && !seen_epoch) {
+    return InvalidArgumentError("NO " + Quote(kEpochLabel) +
+                                " IN INF FILE. ABORT.");
   }
+  // Every field must belong to this telescope and band, and every field of
+  // the band must be there.
+  PRIWO_ASSIGN_OR_RETURN(const std::vector<std::string_view> names,
+                         OrderedNames(inf));
+  for (const InfField& field : inf.fields) {
+    if (std::ranges::find(names, field.name) == names.end()) {
+      return InvalidArgumentError(
+          "UNKNOWN KEY: " + Quote(SpecForName(field.name)->label) +
+          " IN INF FILE. ABORT.");
+    }
+  }
+  if (!IsArtificial(inf)) {
+    for (std::string_view name : BandNames(BandName(inf))) {
+      if (inf.Find(name) == nullptr) {
+        return InvalidArgumentError("NO " + Quote(SpecForName(name)->label) +
+                                    " IN INF FILE. ABORT.");
+      }
+    }
+  }
+  // PRESTO writes "    %s\n\n" after the notes label.
+  std::string_view notes = text.substr(notes_at);
+  const std::size_t newline = notes.find('\n');
+  notes = newline == std::string_view::npos ? std::string_view()
+                                            : notes.substr(newline + 1);
+  if (notes.starts_with("    ")) notes.remove_prefix(4);
+  if (notes.ends_with("\n\n")) notes.remove_suffix(2);
+  inf.notes = std::string(notes);
   return inf;
 }
 
@@ -339,9 +391,9 @@ StatusOr<std::string> FormatInf(const Inf& inf) {
   }
   std::vector<std::string> unknown;
   for (const InfField& field : inf.fields) {
-    bool known = false;
-    for (std::string_view name : names) known = known || name == field.name;
-    if (!known) unknown.push_back(field.name);
+    if (std::ranges::find(names, field.name) == names.end()) {
+      unknown.push_back(field.name);
+    }
   }
   if (!unknown.empty()) {
     std::ranges::sort(unknown);
@@ -349,25 +401,7 @@ StatusOr<std::string> FormatInf(const Inf& inf) {
                                 " NOT VALID FOR THIS INF FILE. ABORT.");
   }
 
-  bool breaks = !inf.onoffs.empty();
-  if (const InfValue* value = inf.Find("breaks")) {
-    const auto* flag = std::get_if<bool>(value);
-    if (flag == nullptr) {
-      return TypeMismatchError("WRONG TYPE FOR KEY 'breaks'. ABORT.");
-    }
-    breaks = *flag;
-  }
-  if (breaks) {
-    if (inf.onoffs.empty()) {
-      return InvalidArgumentError(
-          "BREAKS IS SET BUT NO ON/OFF PAIRS GIVEN. ABORT.");
-    }
-    if (inf.onoffs.size() >= kMaxNumOnOff) {
-      return InvalidArgumentError(
-          "PRESTO SUPPORTS FEWER THAN 40 ON/OFF PAIRS. ABORT.");
-    }
-  }
-
+  const bool legacy = inf.legacy_labels;
   std::string out;
   for (std::string_view name : names) {
     if (name == "mjd") {
@@ -375,43 +409,42 @@ StatusOr<std::string> FormatInf(const Inf& inf) {
       if (mjd == nullptr) {
         return TypeMismatchError("WRONG TYPE FOR KEY 'mjd'. ABORT.");
       }
-      if (!(mjd->frac >= 0.0 && mjd->frac < 1.0)) {
-        return InvalidArgumentError(
-            StrFormat("MJDF MUST BE IN [0, 1), GOT %.17g. ABORT.", mjd->frac));
-      }
-      AppendLine(out, kEpochLabel, FormatMjd(*mjd, 15));
+      // PRESTO prints the fraction with "%.15f" and keeps the digits after
+      // the point.
+      const std::string frac = StrFormat("%.15f", mjd->frac);
+      const std::size_t dot = frac.find('.');
+      AppendLine(out, kEpochLabel,
+                 StrFormat("%" PRId64, mjd->day) +
+                     (dot == std::string::npos ? "." : frac.substr(dot)));
     } else if (name == "breaks") {
-      AppendLine(out, SpecForName(name)->label, breaks ? "1" : "0");
+      AppendLine(out, Label(SpecForName(name)->label, legacy),
+                 inf.onoffs.empty() ? "0" : "1");
     } else if (name == "onoffs") {
-      if (!breaks) continue;
       for (std::size_t i = 0; i < inf.onoffs.size(); ++i) {
         const std::string label = StrFormat("On/Off bin pair #%3zu", i + 1);
         AppendLine(out, label,
-                   StrFormat("%-11.0f, %-11.0f",
-                             static_cast<double>(inf.onoffs[i].first),
-                             static_cast<double>(inf.onoffs[i].second)));
+                   StrFormat("%-11" PRId64 ", %-11" PRId64, inf.onoffs[i].first,
+                             inf.onoffs[i].second));
       }
     } else {
       const Spec* spec = SpecForName(name);
       PRIWO_ASSIGN_OR_RETURN(const std::string value,
                              FormatValue(*spec, *inf.Find(name)));
-      AppendLine(out, spec->label, value);
+      AppendLine(out, Label(spec->label, legacy), value);
     }
   }
   out += ' ';
   out += kNotes;
-  out += '\n';
-  std::size_t start = 0;
-  while (true) {
-    const std::size_t end = inf.notes.find('\n', start);
-    out += "    ";
-    out += std::string_view(inf.notes).substr(start, end - start);
-    out += '\n';
-    if (end == std::string::npos) break;
-    start = end + 1;
+  out += "\n    ";
+  out += inf.notes;
+  out += "\n\n";
+  if (!inf.crlf) return out;
+  std::string crlf;
+  for (char c : out) {
+    if (c == '\n') crlf += '\r';
+    crlf += c;
   }
-  out += '\n';
-  return out;
+  return crlf;
 }
 
 StatusOr<Inf> ReadInf(const std::filesystem::path& path) {

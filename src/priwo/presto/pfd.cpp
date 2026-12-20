@@ -2,6 +2,7 @@
 
 #include "priwo/presto/pfd.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -44,20 +45,11 @@ class Reader {
     return file_.ReadExact(text.data(), text.size(), "PFD FILE");
   }
 
-  Status Position(std::string& text) {
-    std::array<char, kPositionLength> buffer{};
-    PRIWO_RETURN_IF_ERROR(
-        file_.ReadExact(buffer.data(), buffer.size(), "PFD FILE"));
-    const std::string_view view(buffer.data(), buffer.size());
-    text = std::string(view.substr(0, view.find('\0')));
-    return OkStatus();
-  }
-
   Status Periods(PfdPeriods& periods) {
     float power = 0.0F;
-    float filler = 0.0F;
     PRIWO_RETURN_IF_ERROR(Scalar(power));
-    PRIWO_RETURN_IF_ERROR(Scalar(filler));
+    PRIWO_RETURN_IF_ERROR(
+        file_.ReadExact(periods.pad.data(), periods.pad.size(), "PFD FILE"));
     periods.power = power;
     PRIWO_RETURN_IF_ERROR(Scalar(periods.p));
     PRIWO_RETURN_IF_ERROR(Scalar(periods.pd));
@@ -83,14 +75,11 @@ class Writer {
     out_.append(text);
   }
 
-  void Position(const std::string& text) {
-    out_.append(text);
-    out_.append(kPositionLength - text.size(), '\0');
-  }
+  void Bytes(const char* data, std::size_t size) { out_.append(data, size); }
 
   void Periods(const PfdPeriods& periods) {
     Scalar(static_cast<float>(periods.power));
-    Scalar(0.0F);
+    Bytes(periods.pad.data(), periods.pad.size());
     Scalar(periods.p);
     Scalar(periods.pd);
     Scalar(periods.pdd);
@@ -113,6 +102,34 @@ Status CheckLength(std::span<const double> values, std::size_t expected,
   return InvalidArgumentError(
       std::string(name) + " HAS " + std::to_string(values.size()) +
       " VALUES, EXPECTED " + std::to_string(expected) + ". ABORT.");
+}
+
+constexpr std::string_view kUnknown = "Unknown";
+
+// Whether `text` can be a PRESTO position string: digits, ':', '.', '-' and
+// NUL only.
+bool IsPositionText(std::string_view text) {
+  for (char c : text) {
+    if ((c < '0' || c > '9') && c != ':' && c != '.' && c != '-' && c != '\0') {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::string_view RawText(const std::array<char, kPositionLength>& raw) {
+  const std::string_view view(raw.data(), raw.size());
+  return view.substr(0, view.find('\0'));
+}
+
+// The 16 bytes to write for `text`: the bytes it was read from, if
+// unchanged.
+std::array<char, kPositionLength> EncodePosition(
+    const std::string& text, const std::array<char, kPositionLength>& raw) {
+  if (RawText(raw) == text) return raw;
+  std::array<char, kPositionLength> out{};
+  std::ranges::copy(text, out.begin());
+  return out;
 }
 
 Status CheckCount(std::int32_t value, const char* name) {
@@ -139,14 +156,16 @@ StatusOr<PfdHeader> ReadPfdHeader(InputFile& file) {
   std::array<std::int32_t, 5> counts{};
   PRIWO_RETURN_IF_ERROR(
       file.ReadExact(counts.data(), sizeof(counts), "PFD FILE"));
-  pfd.endian = kNativeEndian;
-  for (std::int32_t count : counts) {
+  pfd.endian = Endian::kLittle;
+  for (std::int32_t& count : counts) {
+    count = ToFromEndian(count, Endian::kLittle);
     if (std::llabs(static_cast<std::int64_t>(count)) > kMaxPlausibleCount) {
-      pfd.endian =
-          kNativeEndian == Endian::kLittle ? Endian::kBig : Endian::kLittle;
+      pfd.endian = Endian::kBig;
     }
   }
-  for (std::int32_t& count : counts) count = ToFromEndian(count, pfd.endian);
+  if (pfd.endian == Endian::kBig) {
+    for (std::int32_t& count : counts) count = ByteSwap(count);
+  }
   pfd.ndms = counts[0];
   pfd.nperiods = counts[1];
   pfd.npdots = counts[2];
@@ -168,11 +187,29 @@ StatusOr<PfdHeader> ReadPfdHeader(InputFile& file) {
        {&pfd.filename, &pfd.candname, &pfd.telescope, &pfd.pgdev}) {
     PRIWO_RETURN_IF_ERROR(in.String(*text));
   }
-  PRIWO_RETURN_IF_ERROR(in.Position(pfd.ra));
-  PRIWO_RETURN_IF_ERROR(in.Position(pfd.dec));
-  for (double* value :
-       {&pfd.tsamp, &pfd.start_t, &pfd.end_t, &pfd.tepoch, &pfd.bepoch,
-        &pfd.avgvoverc, &pfd.lofreq, &pfd.chanwid, &pfd.bestdm}) {
+  // Older files have no RA/DEC strings: there, these 16 bytes are already
+  // dt and startT.
+  std::array<char, kPositionLength> first{};
+  PRIWO_RETURN_IF_ERROR(file.ReadExact(first.data(), first.size(), "PFD FILE"));
+  if (IsPositionText(std::string_view(first.data(), first.size()))) {
+    pfd.ra_raw = first;
+    pfd.ra = std::string(RawText(first));
+    PRIWO_RETURN_IF_ERROR(
+        file.ReadExact(pfd.dec_raw.data(), pfd.dec_raw.size(), "PFD FILE"));
+    pfd.dec = std::string(RawText(pfd.dec_raw));
+    PRIWO_RETURN_IF_ERROR(in.Scalar(pfd.tsamp));
+    PRIWO_RETURN_IF_ERROR(in.Scalar(pfd.start_t));
+  } else {
+    pfd.ra = std::string(kUnknown);
+    pfd.dec = std::string(kUnknown);
+    pfd.tsamp = LoadScalar<double>(
+        reinterpret_cast<const std::byte*>(first.data()), pfd.endian);
+    pfd.start_t = LoadScalar<double>(
+        reinterpret_cast<const std::byte*>(first.data() + sizeof(double)),
+        pfd.endian);
+  }
+  for (double* value : {&pfd.end_t, &pfd.tepoch, &pfd.bepoch, &pfd.avgvoverc,
+                        &pfd.lofreq, &pfd.chanwid, &pfd.bestdm}) {
     PRIWO_RETURN_IF_ERROR(in.Scalar(*value));
   }
   PRIWO_RETURN_IF_ERROR(in.Periods(pfd.topo));
@@ -200,11 +237,17 @@ Status ReadPfdArray(InputFile& file, Endian endian, std::span<double> out) {
 Status WritePfd(const std::filesystem::path& path, const PfdHeader& pfd,
                 const PfdArrays& arrays) {
   // Validate everything before touching the file system.
-  for (const std::string* position : {&pfd.ra, &pfd.dec}) {
-    if (position->size() > kPositionLength) {
-      return InvalidArgumentError(
-          std::string(position == &pfd.ra ? "RA" : "DEC") +
-          " LONGER THAN 16 BYTES. ABORT.");
+  const bool has_position = !(pfd.ra == kUnknown && pfd.dec == kUnknown);
+  if (has_position) {
+    for (const std::string* position : {&pfd.ra, &pfd.dec}) {
+      const std::string name = position == &pfd.ra ? "RA" : "DEC";
+      if (position->size() > kPositionLength) {
+        return InvalidArgumentError(name + " LONGER THAN 16 BYTES. ABORT.");
+      }
+      if (!IsPositionText(*position)) {
+        return InvalidArgumentError(
+            name + " MUST BE DIGITS, ':', '.' AND '-' ONLY. ABORT.");
+      }
     }
   }
   for (std::int32_t count :
@@ -232,8 +275,12 @@ Status WritePfd(const std::filesystem::path& path, const PfdHeader& pfd,
   out.String(pfd.candname);
   out.String(pfd.telescope);
   out.String(pfd.pgdev);
-  out.Position(pfd.ra);
-  out.Position(pfd.dec);
+  if (has_position) {
+    const auto ra = EncodePosition(pfd.ra, pfd.ra_raw);
+    const auto dec = EncodePosition(pfd.dec, pfd.dec_raw);
+    out.Bytes(ra.data(), ra.size());
+    out.Bytes(dec.data(), dec.size());
+  }
   for (double value :
        {pfd.tsamp, pfd.start_t, pfd.end_t, pfd.tepoch, pfd.bepoch,
         pfd.avgvoverc, pfd.lofreq, pfd.chanwid, pfd.bestdm}) {

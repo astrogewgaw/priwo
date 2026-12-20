@@ -50,7 +50,11 @@ headers from [**`SPOTLIGHT`**][spotlight].
 single file format and takes/returns a Python dictionary, along with a NumPy
 array for formats that hold data. This allows users to design arbitrary
 high-level APIs on top of `priwo`'s functionality. Reading a file and writing it
-back gives a byte-identical file wherever the format allows it. This is unlike
+back gives a byte-identical file. That includes big-endian data, the
+uninitialised padding in `*.pfd` files, the exact digits of every value in text
+formats (MJDs are split into a day and a fraction, so they keep sub-nanosecond
+precision), comments and commands in `*.par` and `*.tim` files, and Windows line
+endings; when you change a value, only that value is reformatted. This is unlike
 most other contemporary libraries, such as [**`your`**][your]. `your` (to which
 this library has been frequently compared to) provides a high-level API for
 reading in pulsar data, while also providing modules to help process and analyze

@@ -2,6 +2,7 @@
 
 #include "priwo/presto/bestprof.hpp"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstddef>
 #include <cstdint>
@@ -20,34 +21,14 @@ namespace {
 constexpr std::string_view kNotAvailable = "N/A";
 constexpr std::string_view kRule =
     "######################################################";
-// "# " + a 16-character label + " " + the separator ('=' or '<').
-constexpr std::size_t kSeparatorColumn = 19;
+// The width of the key column, after "# ".
+constexpr std::size_t kKeyWidth = 17;
 
 struct HeaderLine {
   std::string_view label;
   char separator = '=';
   std::string_view value;
 };
-
-StatusOr<HeaderLine> SplitHeaderLine(std::string_view line) {
-  HeaderLine out;
-  std::size_t separator = kSeparatorColumn;
-  if (line.size() <= separator ||
-      (line[separator] != '=' && line[separator] != '<')) {
-    // Not PRESTO's fixed layout: fall back to the first " = " or " < ".
-    separator = line.find(" = ");
-    if (separator == std::string_view::npos) separator = line.find(" < ");
-    if (separator == std::string_view::npos) {
-      return InvalidArgumentError("INVALID LINE IN BESTPROF FILE: \"" +
-                                  std::string(line) + "\". ABORT.");
-    }
-    ++separator;
-  }
-  out.label = Trim(line.substr(1, separator - 1));
-  out.separator = line[separator];
-  out.value = Trim(line.substr(separator + 1));
-  return out;
-}
 
 StatusOr<std::optional<double>> ParseOptional(std::string_view text,
                                               std::string_view what) {
@@ -156,15 +137,6 @@ Status ParseField(const HeaderLine& line, Bestprof& out) {
   return OkStatus();
 }
 
-void AppendLine(std::string& out, std::string_view label,
-                std::string_view value) {
-  out += "# ";
-  out += label;
-  out += " =  ";
-  out += value;
-  out += '\n';
-}
-
 std::string Measure(const std::optional<Measured>& measured) {
   if (!measured.has_value()) return std::string(kNotAvailable);
   return StrFormat("%-17.15g +/- %-.3g", measured->value, measured->error);
@@ -175,12 +147,125 @@ std::string Plain(const std::optional<double>& value) {
   return StrFormat("%-17.15g", *value);
 }
 
+// The entry for one header line, keyed by the label it has when its value
+// is absent (so "Epoch_bary (MJD)" and "w (deg)" match their N/A forms).
+struct Canonical {
+  std::string_view id;
+  BestprofEntry entry;
+};
+
+std::string_view CanonicalId(std::string_view key) {
+  if (key == "Epoch_bary (MJD)") return "Epoch_bary";
+  if (key == "w (deg)") return "w (rad)";
+  return key;
+}
+
+// The header PRESTO's write_bestprof() prints for `in`.
+std::vector<Canonical> CanonicalEntries(const Bestprof& in) {
+  std::vector<Canonical> out;
+  auto add = [&](std::string_view id, std::string_view key, std::string value,
+                 char sep = '=') {
+    out.push_back({id, {std::string(key), sep, std::move(value)}});
+  };
+  add("Input file", "Input file", in.filename);
+  add("Candidate", "Candidate", in.candidate);
+  add("Telescope", "Telescope", in.telescope);
+  add("Epoch_topo", "Epoch_topo",
+      in.tepoch ? FormatMjd(*in.tepoch, 12) : std::string(kNotAvailable));
+  if (in.bepoch) {
+    add("Epoch_bary", "Epoch_bary (MJD)", FormatMjd(*in.bepoch, 12));
+  } else {
+    add("Epoch_bary", "Epoch_bary", std::string(kNotAvailable));
+  }
+  add("T_sample", "T_sample", StrFormat("%.6g", in.tsamp));
+  add("Data Folded", "Data Folded", StrFormat("%" PRId64, in.nsamp));
+  add("Data Avg", "Data Avg", StrFormat("%-17.15g", in.datamean));
+  add("Data StdDev", "Data StdDev", StrFormat("%-17.15g", in.datastdv));
+  add("Profile Bins", "Profile Bins", StrFormat("%" PRId64, in.nbins));
+  add("Profile Avg", "Profile Avg", StrFormat("%-17.15g", in.profmean));
+  add("Profile StdDev", "Profile StdDev", StrFormat("%-17.15g", in.profstdv));
+  add("Reduced chi-sqr", "Reduced chi-sqr", StrFormat("%.3f", in.redchisqr));
+  add("Prob(Noise)", "Prob(Noise)",
+      StrFormat("%.3g   (~%.1f sigma)", in.prob, in.sigma), '<');
+  if (in.dm) add("Best DM", "Best DM", StrFormat("%.3f", *in.dm));
+  add("P_topo (ms)", "P_topo (ms)", Measure(in.ptopo));
+  add("P'_topo (s/s)", "P'_topo (s/s)", Measure(in.pdtopo));
+  add("P''_topo (s/s^2)", "P''_topo (s/s^2)", Measure(in.pddtopo));
+  add("P_bary (ms)", "P_bary (ms)", Measure(in.pbary));
+  add("P'_bary (s/s)", "P'_bary (s/s)", Measure(in.pdbary));
+  add("P''_bary (s/s^2)", "P''_bary (s/s^2)", Measure(in.pddbary));
+  add("P_orb (s)", "P_orb (s)", Plain(in.porb));
+  add("asin(i)/c (s)", "asin(i)/c (s)", Plain(in.asinibyc));
+  add("eccentricity", "eccentricity", Plain(in.eccentricity));
+  // PRESTO labels w in degrees when it is set, and in radians when not.
+  add("w (rad)", in.w ? "w (deg)" : "w (rad)", Plain(in.w));
+  add("T_peri", "T_peri",
+      in.tperi ? StrFormat("%-.12f", *in.tperi) : std::string(kNotAvailable));
+  return out;
+}
+
+const BestprofEntry* FindCanonical(const std::vector<Canonical>& entries,
+                                   std::string_view id) {
+  for (const Canonical& entry : entries) {
+    if (entry.id == id) return &entry.entry;
+  }
+  return nullptr;
+}
+
+// Splits a "# key = value" line as Rust's priwo does: at the fixed column
+// after a 17-character key, or else at the first '=' or '<'.
+StatusOr<BestprofEntry> SplitEntry(std::string_view line) {
+  if (!line.starts_with("# ")) {
+    return InvalidArgumentError("INVALID LINE IN BESTPROF FILE: \"" +
+                                std::string(line) + "\". ABORT.");
+  }
+  const std::string_view body = line.substr(2);
+  std::size_t at = kKeyWidth;
+  if (body.size() <= at || (body[at] != '=' && body[at] != '<')) {
+    at = body.find_first_of("=<");
+    if (at == std::string_view::npos) {
+      return InvalidArgumentError("INVALID LINE IN BESTPROF FILE: \"" +
+                                  std::string(line) + "\". ABORT.");
+    }
+  }
+  std::string_view value = body.substr(at + 1);
+  if (value.starts_with("  ")) {
+    value.remove_prefix(2);
+  } else {
+    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) {
+      value.remove_prefix(1);
+    }
+  }
+  return BestprofEntry{std::string(Trim(body.substr(0, at))), body[at],
+                       std::string(value)};
+}
+
+// Parses the typed values from the entries. Values that do not parse are
+// left at their defaults; the entries keep the text.
+void ParseTyped(Bestprof& out) {
+  for (const BestprofEntry& entry : out.entries) {
+    const HeaderLine line{entry.key, entry.sep, Trim(entry.value)};
+    static_cast<void>(ParseField(line, out));
+  }
+}
+
+std::string Join(const std::string& text, bool crlf) {
+  if (!crlf) return text;
+  std::string out;
+  for (char c : text) {
+    if (c == '\n') out += '\r';
+    out += c;
+  }
+  return out;
+}
+
 }  // namespace
 
-StatusOr<Bestprof> ParseBestprof(std::string_view text) {
+StatusOr<Bestprof> ParseBestprof(std::string_view raw_text) {
   Bestprof out;
+  out.crlf = raw_text.find("\r\n") != std::string_view::npos;
   bool in_profile = false;
-  for (std::string_view line : SplitLines(text)) {
+  for (std::string_view line : SplitLines(raw_text)) {
     if (in_profile) {
       if (Trim(line).empty()) continue;
       const std::vector<std::string_view> fields = SplitWhitespace(line);
@@ -200,67 +285,78 @@ StatusOr<Bestprof> ParseBestprof(std::string_view text) {
       out.profile.push_back(value);
     } else if (line.starts_with("##")) {
       in_profile = true;
-    } else if (line.starts_with('#')) {
-      PRIWO_ASSIGN_OR_RETURN(const HeaderLine header, SplitHeaderLine(line));
-      PRIWO_RETURN_IF_ERROR(ParseField(header, out));
-    } else if (!Trim(line).empty()) {
-      return InvalidArgumentError("INVALID LINE IN BESTPROF FILE: \"" +
-                                  std::string(line) + "\". ABORT.");
+    } else {
+      PRIWO_ASSIGN_OR_RETURN(BestprofEntry entry, SplitEntry(line));
+      out.entries.push_back(std::move(entry));
     }
   }
   if (!in_profile) {
     return DataLossError("NO PROFILE IN BESTPROF FILE. ABORT.");
   }
+  ParseTyped(out);
   return out;
 }
 
 StatusOr<std::string> FormatBestprof(const Bestprof& in) {
-  if (std::cmp_not_equal(in.nbins, in.profile.size())) {
-    return InvalidArgumentError(
-        "PROFILE HAS " + std::to_string(in.profile.size()) +
-        " BINS, BUT NBINS IS " + std::to_string(in.nbins) + ". ABORT.");
+  const std::vector<Canonical> current = CanonicalEntries(in);
+  std::vector<BestprofEntry> header;
+  if (in.entries.empty()) {
+    for (const Canonical& entry : current) header.push_back(entry.entry);
+  } else {
+    // Keep each entry as written unless its typed value changed.
+    Bestprof original;
+    original.entries = in.entries;
+    ParseTyped(original);
+    const std::vector<Canonical> before = CanonicalEntries(original);
+    std::vector<std::string_view> seen;
+    for (const BestprofEntry& entry : in.entries) {
+      const std::string_view id = CanonicalId(entry.key);
+      const BestprofEntry* now = FindCanonical(current, id);
+      const BestprofEntry* was = FindCanonical(before, id);
+      if (was == nullptr && now == nullptr) {
+        header.push_back(entry);  // A key priwo does not know: kept.
+        continue;
+      }
+      seen.push_back(id);
+      if (now == nullptr) continue;  // Removed, e.g. dm set to None.
+      header.push_back(was != nullptr && *was == *now ? entry : *now);
+    }
+    // Entries the file did not have, whose values were set since, in
+    // PRESTO's order.
+    for (std::size_t i = 0; i < current.size(); ++i) {
+      if (std::ranges::find(seen, current[i].id) != seen.end()) {
+        continue;
+      }
+      const BestprofEntry* was = FindCanonical(before, current[i].id);
+      if (was != nullptr && *was == current[i].entry) continue;
+      std::size_t at = header.size();
+      for (std::size_t j = i; j-- > 0;) {
+        const std::string_view previous = current[j].id;
+        auto it = std::ranges::find_if(header, [&](const BestprofEntry& entry) {
+          return CanonicalId(entry.key) == previous;
+        });
+        if (it != header.end()) {
+          at = static_cast<std::size_t>(it - header.begin()) + 1;
+          break;
+        }
+      }
+      header.insert(header.begin() + static_cast<std::ptrdiff_t>(at),
+                    current[i].entry);
+      seen.push_back(current[i].id);
+    }
   }
   std::string out;
-  AppendLine(out, "Input file      ", in.filename);
-  AppendLine(out, "Candidate       ", in.candidate);
-  AppendLine(out, "Telescope       ", in.telescope);
-  AppendLine(out, "Epoch_topo      ",
-             in.tepoch ? FormatMjd(*in.tepoch, 12) : kNotAvailable);
-  if (in.bepoch) {
-    AppendLine(out, "Epoch_bary (MJD)", FormatMjd(*in.bepoch, 12));
-  } else {
-    AppendLine(out, "Epoch_bary      ", kNotAvailable);
+  for (const BestprofEntry& entry : header) {
+    out += StrFormat("# %-17s%c  ", entry.key.c_str(), entry.sep);
+    out += entry.value;
+    out += '\n';
   }
-  AppendLine(out, "T_sample        ", StrFormat("%.6g", in.tsamp));
-  AppendLine(out, "Data Folded     ", StrFormat("%" PRId64, in.nsamp));
-  AppendLine(out, "Data Avg        ", StrFormat("%-17.15g", in.datamean));
-  AppendLine(out, "Data StdDev     ", StrFormat("%-17.15g", in.datastdv));
-  AppendLine(out, "Profile Bins    ", StrFormat("%" PRId64, in.nbins));
-  AppendLine(out, "Profile Avg     ", StrFormat("%-17.15g", in.profmean));
-  AppendLine(out, "Profile StdDev  ", StrFormat("%-17.15g", in.profstdv));
-  AppendLine(out, "Reduced chi-sqr ", StrFormat("%.3f", in.redchisqr));
-  out += StrFormat("# Prob(Noise)      <  %.3g   (~%.1f sigma)\n", in.prob,
-                   in.sigma);
-  if (in.dm) AppendLine(out, "Best DM         ", StrFormat("%.3f", *in.dm));
-  AppendLine(out, "P_topo (ms)     ", Measure(in.ptopo));
-  AppendLine(out, "P'_topo (s/s)   ", Measure(in.pdtopo));
-  AppendLine(out, "P''_topo (s/s^2)", Measure(in.pddtopo));
-  AppendLine(out, "P_bary (ms)     ", Measure(in.pbary));
-  AppendLine(out, "P'_bary (s/s)   ", Measure(in.pdbary));
-  AppendLine(out, "P''_bary (s/s^2)", Measure(in.pddbary));
-  AppendLine(out, "P_orb (s)       ", Plain(in.porb));
-  AppendLine(out, "asin(i)/c (s)   ", Plain(in.asinibyc));
-  AppendLine(out, "eccentricity    ", Plain(in.eccentricity));
-  // PRESTO labels w in degrees when it is set, and in radians when not.
-  AppendLine(out, in.w ? "w (deg)         " : "w (rad)         ", Plain(in.w));
-  AppendLine(out, "T_peri          ",
-             in.tperi ? StrFormat("%-.12f", *in.tperi) : kNotAvailable);
   out += kRule;
   out += '\n';
   for (std::size_t i = 0; i < in.profile.size(); ++i) {
     out += StrFormat("%4zu  %.7g\n", i, in.profile[i]);
   }
-  return out;
+  return Join(out, in.crlf);
 }
 
 StatusOr<Bestprof> ReadBestprof(const std::filesystem::path& path) {

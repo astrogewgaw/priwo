@@ -7,9 +7,6 @@ import pytest
 from priwo import readinf, writeinf
 
 FILES = ["test.inf", "test_radio.inf", "test_radio_breaks.inf", "test_xray.inf"]
-# test.inf has one extra trailing blank line and test_xray.inf uses the
-# pre-2014 labels, so these two come back cleaned up rather than identical.
-IDENTICAL = ["test_radio.inf", "test_radio_breaks.inf"]
 
 
 @pytest.mark.parametrize("name", FILES)
@@ -19,17 +16,35 @@ def test_reread(datadir, tmp_path, name):
     assert readinf(tmp_path / name) == meta
 
 
-@pytest.mark.parametrize("name", IDENTICAL)
+@pytest.mark.parametrize("name", FILES)
 def test_roundtrip(datadir, tmp_path, name):
     writeinf(readinf(datadir / name), tmp_path / name)
     assert filecmp.cmp(datadir / name, tmp_path / name, shallow=False)
 
 
-def test_xray_labels(datadir, tmp_path):
+def test_legacy_labels(datadir, tmp_path):
     meta = readinf(datadir / "test_xray.inf")
     assert meta["barycentered"] is True
-    writeinf(meta, tmp_path / "x.inf")
+    assert meta["legacy_labels"] is True
+    writeinf({**meta, "legacy_labels": False}, tmp_path / "x.inf")
     assert "(1 yes, 0 no)" in (tmp_path / "x.inf").read_text()
+
+
+def test_notes_verbatim(datadir):
+    notes = readinf(datadir / "test.inf")["notes"]
+    assert notes.endswith(
+        "\n    4 polns were not summed.  Samples have 8 bits.\n"
+    )
+
+
+def test_crlf(datadir, tmp_path):
+    text = (datadir / "test_radio_breaks.inf").read_bytes()
+    text = text.replace(b"\n", b"\r\n")
+    (tmp_path / "in.inf").write_bytes(text)
+    meta = readinf(tmp_path / "in.inf")
+    assert meta["crlf"] is True
+    writeinf(meta, tmp_path / "out.inf")
+    assert (tmp_path / "out.inf").read_bytes() == text
 
 
 def test_epoch_precision(datadir):

@@ -7,6 +7,8 @@
 #include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/string.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -58,9 +60,24 @@ OutputArray ReadArray(InputFile& file, Endian endian,
                                    std::move(strides));
 }
 
+nb::bytes Bytes(const char* data, std::size_t size) {
+  return nb::bytes(data, size);
+}
+
+template <std::size_t size>
+void SetBytes(std::array<char, size>& out, nb::handle value, const char* what) {
+  if (!nb::isinstance<nb::bytes>(value) || nb::len(value) != size) {
+    ThrowTypeError(std::string(what) + " MUST BE " + std::to_string(size) +
+                   " BYTES. ABORT.");
+  }
+  const auto bytes = nb::borrow<nb::bytes>(value);
+  std::copy_n(static_cast<const char*>(bytes.data()), size, out.begin());
+}
+
 nb::dict PeriodsToDict(const presto::PfdPeriods& periods) {
   nb::dict out;
   out["power"] = periods.power;
+  out["pad"] = Bytes(periods.pad.data(), periods.pad.size());
   out["p"] = periods.p;
   out["pd"] = periods.pd;
   out["pdd"] = periods.pdd;
@@ -73,6 +90,7 @@ nb::dict FoldToDict(const presto::PfdPeriods& fold) {
   const double fdd = fold.pdd;
   nb::dict out;
   out["power"] = fold.power;
+  out["pad"] = Bytes(fold.pad.data(), fold.pad.size());
   out["f"] = f;
   out["p"] = f == 0.0 ? 0.0 : 1.0 / f;
   out["fd"] = fd;
@@ -109,6 +127,8 @@ nb::dict ReadPfd(const std::filesystem::path& path) {
   meta["pgdev"] = pfd.pgdev;
   meta["ra"] = pfd.ra;
   meta["dec"] = pfd.dec;
+  meta["ra_raw"] = Bytes(pfd.ra_raw.data(), pfd.ra_raw.size());
+  meta["dec_raw"] = Bytes(pfd.dec_raw.data(), pfd.dec_raw.size());
   meta["tsamp"] = pfd.tsamp;
   meta["startT"] = pfd.start_t;
   meta["endT"] = pfd.end_t;
@@ -159,6 +179,7 @@ presto::PfdPeriods DictToPeriods(const nb::dict& meta, const char* key,
   periods.p = RequireDouble(block, fold ? "f" : "p");
   periods.pd = RequireDouble(block, fold ? "fd" : "pd");
   periods.pdd = RequireDouble(block, fold ? "fdd" : "pdd");
+  if (block.contains("pad")) SetBytes(periods.pad, block["pad"], "PAD");
   return periods;
 }
 
@@ -188,6 +209,10 @@ void WritePfd(const nb::dict& meta, const std::filesystem::path& path) {
   pfd.pgdev = RequireString(meta, "pgdev");
   pfd.ra = RequireString(meta, "ra");
   pfd.dec = RequireString(meta, "dec");
+  if (meta.contains("ra_raw")) SetBytes(pfd.ra_raw, meta["ra_raw"], "RA_RAW");
+  if (meta.contains("dec_raw")) {
+    SetBytes(pfd.dec_raw, meta["dec_raw"], "DEC_RAW");
+  }
   pfd.tsamp = RequireDouble(meta, "tsamp");
   pfd.start_t = RequireDouble(meta, "startT");
   pfd.end_t = RequireDouble(meta, "endT");
@@ -272,6 +297,13 @@ nb::tuple ReadBpf(const std::filesystem::path& path) {
   meta["eccentricity"] = OrNone(bpf.eccentricity);
   meta["w"] = OrNone(bpf.w);
   meta["tperi"] = OrNone(bpf.tperi);
+  nb::list header;
+  for (const presto::BestprofEntry& entry : bpf.entries) {
+    header.append(
+        nb::make_tuple(entry.key, std::string(1, entry.sep), entry.value));
+  }
+  meta["header"] = header;
+  meta["crlf"] = bpf.crlf;
   OwnedBuffer buffer(bpf.profile.size() * sizeof(double));
   std::memcpy(buffer.bytes().data(), bpf.profile.data(),
               bpf.profile.size() * sizeof(double));
@@ -343,6 +375,24 @@ void WriteBpf(const nb::dict& meta, nb::handle profile,
   bpf.w = OptionalDouble(meta, "w");
   bpf.tperi = OptionalDouble(meta, "tperi");
   bpf.profile.assign(data.data(), data.data() + data.size());
+  if (meta.contains("header")) {
+    for (nb::handle item : nb::iter(meta["header"])) {
+      if (nb::len(item) != 3) {
+        ThrowValueError(
+            "BESTPROF HEADER ENTRIES MUST BE (KEY, SEP, VALUE). "
+            "ABORT.");
+      }
+      const auto sep = nb::cast<std::string>(nb::str(item[1]));
+      if (sep != "=" && sep != "<") {
+        ThrowValueError("BESTPROF SEPARATORS MUST BE '=' OR '<'. ABORT.");
+      }
+      bpf.entries.push_back({nb::cast<std::string>(nb::str(item[0])), sep[0],
+                             nb::cast<std::string>(nb::str(item[2]))});
+    }
+  }
+  if (meta.contains("crlf")) {
+    bpf.crlf = PyObject_IsTrue(meta["crlf"].ptr()) == 1;
+  }
   ThrowIfError(presto::WriteBestprof(path, bpf));
 }
 
@@ -375,6 +425,8 @@ nb::dict InfToDict(const presto::Inf& inf) {
   }
   meta["onoffs"] = onoffs;
   meta["notes"] = inf.notes;
+  meta["legacy_labels"] = inf.legacy_labels;
+  meta["crlf"] = inf.crlf;
   return meta;
 }
 
@@ -399,7 +451,7 @@ presto::Inf DictToInf(const nb::dict& meta) {
     }
     auto key = nb::cast<std::string>(key_handle);
     if (key == "mjd" || key == "mjdi" || key == "mjdf" || key == "onoffs" ||
-        key == "notes") {
+        key == "notes" || key == "legacy_labels" || key == "crlf") {
       continue;
     }
     const std::optional<presto::InfKind> kind = presto::LookupInfName(key);
@@ -433,6 +485,12 @@ presto::Inf DictToInf(const nb::dict& meta) {
   }
   if (meta.contains("notes")) {
     inf.notes = nb::cast<std::string>(nb::str(meta["notes"]));
+  }
+  if (meta.contains("legacy_labels")) {
+    inf.legacy_labels = PyObject_IsTrue(meta["legacy_labels"].ptr()) == 1;
+  }
+  if (meta.contains("crlf")) {
+    inf.crlf = PyObject_IsTrue(meta["crlf"].ptr()) == 1;
   }
   return inf;
 }
@@ -481,8 +539,10 @@ Args:
 Returns:
     The fields in file order. The epoch comes as mjdi (int), mjdf (the
     fractional day, parsed on its own to keep every digit) and the derived
-    mjd. onoffs is a list of [on, off] bin pairs and notes holds the note
-    lines, stripped and joined by newlines.
+    mjd; empty values read as "Unknown". onoffs is a list of [on, off] bin
+    pairs (breaks follows it), notes holds the notes verbatim, and
+    legacy_labels and crlf record the pre-2014 labels and CRLF line endings,
+    so that writeinf reproduces the file byte for byte.
 
 Raises:
     TypeError: If path is not a path.
@@ -593,7 +653,9 @@ Raises:
 Values that PRESTO writes as "N/A" come back as None. A measured value
 such as ptopo comes with its uncertainty in ptopo_err. Epochs are returned
 as a float (tepoch) and, to keep every digit, as an integer day and a
-fractional day (tepochi, tepochf).
+fractional day (tepochi, tepochf). header holds every header line as a
+(key, separator, value text) tuple, and crlf records CRLF line endings, so
+that writebpf reproduces the file byte for byte.
 
 Args:
     path: Path to the file.
@@ -610,9 +672,11 @@ Raises:
         R"(Writes a PRESTO best-profile (.bestprof) file, with PRESTO's
 formatting.
 
-Values that are None or missing are written as "N/A"; dm is written only
-when present. The file is written atomically: on any error, nothing is
-left at path.
+Header entries in meta["header"] are written as they were, except those
+whose typed value changed, which are reformatted with PRESTO's formats.
+Without a header, every entry is formatted: values that are None or
+missing are written as "N/A", and dm only when present. The file is
+written atomically: on any error, nothing is left at path.
 
 Args:
     meta: The header, as returned by readbpf.
@@ -621,8 +685,8 @@ Args:
 
 Raises:
     TypeError: If path is not a path, or a value has the wrong type.
-    ValueError: If a required key is missing, or data does not have
-        meta["nbins"] values.
+    ValueError: If a required key is missing, or a header entry is
+        invalid.
     OSError: If the file cannot be written.)");
   m.def("readpfd", &ReadPfd, nb::arg("path"),
         R"(Reads a PRESTO folded data (.pfd) file, as written by prepfold.
@@ -634,7 +698,10 @@ Returns:
     The header fields, the derived nprofs, the topo, bary, fold and orbital
     blocks (fold also holds the periods derived from f, fd and fdd), the
     native-order float64 arrays dms, periods, pdots, profs (npart, nsub,
-    nbins) and stats (npart, nsub, 7), and the sniffed endian.
+    nbins) and stats (npart, nsub, 7), and the sniffed endian. ra and dec
+    are "Unknown" for older files without a position. ra_raw, dec_raw and
+    each block's pad keep the bytes PRESTO left there, so that writepfd
+    reproduces the file byte for byte.
 
 Raises:
     TypeError: If path is not a path.
@@ -652,8 +719,10 @@ Args:
 
 Raises:
     TypeError: If path is not a path, or a value has the wrong type.
-    ValueError: If a key is missing, RA or DEC is longer than 16 bytes, or
-        an array's size does not match the counts.
+    ValueError: If a key is missing, RA or DEC is longer than 16 bytes or
+        not a position (digits, ':', '.' and '-'), or an array's size does
+        not match the counts. With ra = dec = "Unknown", the file is written
+        in the older layout, without a position.
     OSError: If the file cannot be written.)");
 }
 

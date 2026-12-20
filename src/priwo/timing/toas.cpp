@@ -2,6 +2,7 @@
 
 #include "priwo/timing/toas.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstddef>
@@ -25,175 +26,74 @@ constexpr std::array<std::string_view, 25> kCommands = {
     "TRACK",  "ZAWGT",   "FORMAT", "END",
 };
 
-enum class LineType { kToa, kComment, kCommand, kBlank, kUnknown };
-
-bool IsSiteChar(char c) {
-  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || c == '@';
-}
-
 bool IsSpace(char c) {
   return std::isspace(static_cast<unsigned char>(c)) != 0;
 }
 
-// Classifies a line like PINT's _toa_format. `tempo2` is set after a
-// "FORMAT 1" command.
-LineType Classify(std::string_view line, bool tempo2, ToaFormat& format) {
-  if (line.starts_with("C ") || line.starts_with('#') ||
-      line.starts_with("CC ")) {
-    return LineType::kComment;
-  }
-  if (Trim(line).empty()) return LineType::kBlank;
-  const std::string upper = ToUpper(Trim(line));
+bool IsCommand(std::string_view line) {
+  const std::vector<std::string_view> tokens = SplitWhitespace(line);
+  if (tokens.empty()) return false;
+  const std::string first = ToUpper(tokens[0]);
   for (std::string_view command : kCommands) {
-    if (std::string_view(upper).starts_with(command)) return LineType::kCommand;
+    if (first == command) return true;
   }
-  // After "FORMAT 1", TEMPO2 reads every other line as a TEMPO2 TOA.
-  if (tempo2) {
-    format = ToaFormat::kTempo2;
-    return LineType::kToa;
-  }
-  if (line.size() >= 2 && IsSiteChar(line[0]) && line[1] == ' ') {
-    format = ToaFormat::kPrinceton;
-    return LineType::kToa;
-  }
-  if (line[0] == ' ' && line.size() > 41 && line[41] == '.') {
-    format = ToaFormat::kParkes;
-    return LineType::kToa;
-  }
-  if (line.size() > 80) {
-    format = ToaFormat::kTempo2;
-    return LineType::kToa;
-  }
-  if (line.size() > 14 && !IsSpace(line[0]) && !IsSpace(line[1]) &&
-      line[14] == '.') {
-    format = ToaFormat::kItoa;
-    return LineType::kToa;
-  }
-  return LineType::kUnknown;
+  return false;
 }
 
-// The 0-based [start, start + length) slice of `line`, or "" past its end.
+bool IsComment(std::string_view line) {
+  return line.starts_with("C ") || line.starts_with("c ") ||
+         line.starts_with('#') || line.starts_with("CC ") || line == "C";
+}
+
+bool IsPrinceton(std::string_view line) {
+  if (line.size() < 2 || line[1] != ' ') return false;
+  const char c = line[0];
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || c == '@';
+}
+
+// The 0-based [start, end) slice of `line`, clamped to its length.
 std::string_view Columns(std::string_view line, std::size_t start,
-                         std::size_t length) {
-  if (start >= line.size()) return {};
-  return line.substr(start, length);
+                         std::size_t end) {
+  end = std::min(end, line.size());
+  if (start >= end) return {};
+  return line.substr(start, end - start);
 }
 
-Status BadToa(std::string_view line, std::string_view format) {
-  return InvalidArgumentError("NOT A VALID " + ToUpper(format) + " TOA: \"" +
-                              std::string(line) + "\". ABORT.");
+std::size_t Decimals(std::string_view text) {
+  text = Trim(text);
+  const std::size_t dot = text.find('.');
+  return dot == std::string_view::npos ? 0 : text.size() - dot - 1;
 }
 
-StatusOr<double> OptionalDouble(std::string_view text, std::string_view what) {
-  if (Trim(text).empty()) return 0.0;
-  return ParseDouble(text, what);
+Status Bad(std::string_view what, std::string_view text) {
+  return InvalidArgumentError("CANNOT PARSE " + ToUpper(what) + " \"" +
+                              std::string(Trim(text)) + "\" IN TOA. ABORT.");
 }
 
-StatusOr<Toa> ParseTempo2(std::string_view line) {
-  const std::vector<std::string_view> fields = SplitWhitespace(line);
-  if (fields.size() < 5) return BadToa(line, "TEMPO2");
-  Toa toa;
-  toa.format = ToaFormat::kTempo2;
-  toa.name = std::string(fields[0]);
-  PRIWO_ASSIGN_OR_RETURN(toa.freq, ParseDouble(fields[1], "frequency"));
-  PRIWO_ASSIGN_OR_RETURN(toa.mjd, ParseMjd(fields[2], "TOA"));
-  PRIWO_ASSIGN_OR_RETURN(toa.error, ParseDouble(fields[3], "TOA error"));
-  toa.obs = std::string(fields[4]);
-  if ((fields.size() - 5) % 2 != 0) {
-    return InvalidArgumentError("FLAGS AND VALUES MUST COME IN PAIRS: \"" +
-                                std::string(line) + "\". ABORT.");
-  }
-  for (std::size_t i = 5; i < fields.size(); i += 2) {
-    if (fields[i].size() < 2 || fields[i][0] != '-') {
-      return InvalidArgumentError("INVALID FLAG \"" + std::string(fields[i]) +
-                                  "\" IN TEMPO2 TOA. ABORT.");
-    }
-    toa.flags.emplace_back(std::string(fields[i].substr(1)),
-                           std::string(fields[i + 1]));
-  }
-  return toa;
+StatusOr<double> Number(std::string_view text, std::string_view what) {
+  const StatusOr<double> value = ParseDouble(text, what);
+  if (!value.ok()) return Bad(what, text);
+  return *value;
 }
 
-StatusOr<Toa> ParsePrinceton(std::string_view line) {
-  Toa toa;
-  toa.format = ToaFormat::kPrinceton;
-  if (line.size() < 44) return BadToa(line, "Princeton");
-  toa.obs = std::string(line.substr(0, 1));
-  toa.name = std::string(Trim(Columns(line, 2, 13)));
-  PRIWO_ASSIGN_OR_RETURN(toa.freq,
-                         ParseDouble(Columns(line, 15, 9), "frequency"));
-  PRIWO_ASSIGN_OR_RETURN(toa.mjd, ParseMjd(Columns(line, 24, 20), "TOA"));
-  PRIWO_ASSIGN_OR_RETURN(toa.error,
-                         ParseDouble(Columns(line, 44, 9), "TOA error"));
-  PRIWO_ASSIGN_OR_RETURN(
-      toa.dm, OptionalDouble(Columns(line, 68, 10), "DM correction"));
-  return toa;
+StatusOr<std::optional<double>> OptionalNumber(std::string_view text,
+                                               std::string_view what) {
+  if (Trim(text).empty()) return std::optional<double>();
+  PRIWO_ASSIGN_OR_RETURN(const double value, Number(text, what));
+  return std::optional<double>(value);
 }
 
-StatusOr<Toa> ParseParkes(std::string_view line) {
-  Toa toa;
-  toa.format = ToaFormat::kParkes;
-  if (line.size() < 80) return BadToa(line, "Parkes");
-  toa.name = std::string(Trim(Columns(line, 1, 24)));
-  PRIWO_ASSIGN_OR_RETURN(toa.freq,
-                         ParseDouble(Columns(line, 25, 9), "frequency"));
-  PRIWO_ASSIGN_OR_RETURN(toa.mjd, ParseMjd(Columns(line, 34, 21), "TOA"));
-  PRIWO_ASSIGN_OR_RETURN(const double phase,
-                         OptionalDouble(Columns(line, 55, 8), "phase offset"));
-  if (phase != 0.0) {
-    return InvalidArgumentError(
-        "PARKES TOAS WITH A PHASE OFFSET ARE NOT SUPPORTED. ABORT.");
-  }
-  PRIWO_ASSIGN_OR_RETURN(toa.error,
-                         ParseDouble(Columns(line, 63, 8), "TOA error"));
-  toa.obs = std::string(Columns(line, 79, 1));
-  return toa;
+Status SetMjd(Toa& toa, std::string_view text) {
+  const StatusOr<Mjd> mjd = ParseMjd(text, "TOA");
+  if (!mjd.ok()) return Bad("TOA", text);
+  toa.mjd = *mjd;
+  toa.decimals = Decimals(text);
+  return OkStatus();
 }
 
-StatusOr<Toa> ParseItoa(std::string_view line) {
-  Toa toa;
-  toa.format = ToaFormat::kItoa;
-  if (line.size() < 59) return BadToa(line, "ITOA");
-  toa.name = std::string(Trim(Columns(line, 0, 9)));
-  PRIWO_ASSIGN_OR_RETURN(toa.mjd, ParseMjd(Columns(line, 9, 19), "TOA"));
-  PRIWO_ASSIGN_OR_RETURN(toa.error,
-                         ParseDouble(Columns(line, 28, 6), "TOA error"));
-  PRIWO_ASSIGN_OR_RETURN(toa.freq,
-                         ParseDouble(Columns(line, 34, 11), "frequency"));
-  PRIWO_ASSIGN_OR_RETURN(
-      toa.dm, OptionalDouble(Columns(line, 45, 10), "DM correction"));
-  toa.obs = std::string(Trim(Columns(line, 57, 2)));
-  return toa;
-}
-
-StatusOr<Toa> ParseLine(std::string_view line, ToaFormat format) {
-  switch (format) {
-    case ToaFormat::kTempo2:
-      return ParseTempo2(line);
-    case ToaFormat::kPrinceton:
-      return ParsePrinceton(line);
-    case ToaFormat::kParkes:
-      return ParseParkes(line);
-    case ToaFormat::kItoa:
-      return ParseItoa(line);
-  }
-  return BadToa(line, "unknown");
-}
-
-// Formats `value` with the fewest decimals (at least `min_decimals`) that
-// read back as the same double, right-aligned in `width` columns.
-std::string Shortest(double value, int min_decimals, int width) {
-  for (int decimals = min_decimals; decimals < 17; ++decimals) {
-    const std::string text = StrFormat("%*.*f", width, decimals, value);
-    const StatusOr<double> back = ParseDouble(text, "");
-    if (back.ok() && *back == value) return text;
-  }
-  return StrFormat("%*.17g", width, value);
-}
-
-std::string Fit(std::string_view text, std::size_t width) {
-  std::string out(text.substr(0, width));
-  out.resize(width, ' ');
+std::string Left(std::string_view text, std::size_t width) {
+  std::string out(text);
+  if (out.size() < width) out.resize(width, ' ');
   return out;
 }
 
@@ -202,90 +102,31 @@ std::string Right(std::string_view text, std::size_t width) {
   return std::string(width - text.size(), ' ') + std::string(text);
 }
 
-Status CheckToken(const std::string& text, std::string_view what) {
-  if (text.empty() || text.find_first_of(" \t\n") != std::string::npos) {
-    return InvalidArgumentError(std::string(what) +
-                                " MUST BE NON-EMPTY WITHOUT SPACES. ABORT.");
-  }
-  return OkStatus();
+Status Fit(std::string_view text, std::size_t width, std::string_view what) {
+  if (text.size() <= width) return OkStatus();
+  return InvalidArgumentError(ToUpper(what) + " \"" + std::string(text) +
+                              "\" IS WIDER THAN " + std::to_string(width) +
+                              " COLUMNS. ABORT.");
 }
 
-StatusOr<std::string> FormatLine(const Toa& toa, ToaFormat format) {
-  if (!(toa.mjd.frac >= 0.0 && toa.mjd.frac < 1.0)) {
-    return InvalidArgumentError("TOAMJDF MUST BE IN [0, 1). ABORT.");
-  }
-  switch (format) {
-    case ToaFormat::kTempo2: {
-      // TEMPO2 needs a name; PINT writes "unknown" when there is none.
-      const std::string name = toa.name.empty() ? "unknown" : toa.name;
-      PRIWO_RETURN_IF_ERROR(CheckToken(name, "TEMPO2 TOA NAME"));
-      PRIWO_RETURN_IF_ERROR(CheckToken(toa.obs, "TOA OBSERVATORY"));
-      std::string line = name + StrFormat(" %.6f ", toa.freq) +
-                         FormatMjd(toa.mjd, 15) + " " +
-                         Shortest(toa.error, 3, 7) + "  " + toa.obs;
-      bool has_dm = false;
-      for (const auto& [key, value] : toa.flags) {
-        PRIWO_RETURN_IF_ERROR(CheckToken(key, "TEMPO2 FLAG"));
-        PRIWO_RETURN_IF_ERROR(CheckToken(value, "TEMPO2 FLAG VALUE"));
-        has_dm = has_dm || key == "dm";
-        line += &key == &toa.flags.front().first ? "  -" : " -";
-        line += key;
-        line += ' ';
-        line += value;
-      }
-      if (toa.dm != 0.0 && !has_dm) line += StrFormat(" -dm %.4f", toa.dm);
-      return line;
-    }
-    case ToaFormat::kPrinceton: {
-      if (toa.obs.size() != 1) {
-        return InvalidArgumentError(
-            "PRINCETON TOAS NEED A ONE-CHARACTER OBSERVATORY CODE. ABORT.");
-      }
-      std::string line =
-          toa.obs + " " + Fit(toa.name, 13) + StrFormat("%9.3f", toa.freq) +
-          Right(FormatMjd(toa.mjd, 13), 20) + StrFormat("%9.2f", toa.error);
-      if (toa.dm != 0.0) {
-        line += std::string(15, ' ') + StrFormat("%10.4f", toa.dm);
-      }
-      return line;
-    }
-    case ToaFormat::kParkes: {
-      if (toa.obs.size() != 1) {
-        return InvalidArgumentError(
-            "PARKES TOAS NEED A ONE-CHARACTER OBSERVATORY CODE. ABORT.");
-      }
-      if (toa.dm != 0.0) {
-        return InvalidArgumentError(
-            "PARKES TOAS CANNOT HOLD A DM CORRECTION. ABORT.");
-      }
-      return " " + Fit(toa.name, 24) + StrFormat("%9.3f", toa.freq) +
-             Right(FormatMjd(toa.mjd, 13), 21) + StrFormat("%8.2f", 0.0) +
-             Shortest(toa.error, 1, 8) + std::string(8, ' ') + toa.obs;
-    }
-    case ToaFormat::kItoa: {
-      if (toa.obs.empty() || toa.obs.size() > 2) {
-        return InvalidArgumentError(
-            "ITOA TOAS NEED A TWO-CHARACTER OBSERVATORY CODE. ABORT.");
-      }
-      return Fit(toa.name.empty() ? "XX" : toa.name, 9) +
-             Right(FormatMjd(toa.mjd, 13), 19) +
-             StrFormat("%6.2f%11.4f%10.6f  ", toa.error, toa.freq, toa.dm) +
-             toa.obs;
-    }
-  }
-  return InvalidArgumentError("UNKNOWN TOA FORMAT. ABORT.");
+// "ddddd.ffff" as an integer part right-aligned in `width` columns, the
+// point, and 13 fraction digits.
+StatusOr<std::string> FixedToa(const std::string& mjd, std::size_t width) {
+  const std::size_t dot = mjd.find('.');
+  const std::string day = mjd.substr(0, dot);
+  std::string frac = dot == std::string::npos ? "" : mjd.substr(dot + 1);
+  PRIWO_RETURN_IF_ERROR(Fit(day, width, "TOA"));
+  frac = Left(frac.substr(0, std::min<std::size_t>(frac.size(), 13)), 13);
+  return Right(day, width) + "." + frac;
 }
 
 }  // namespace
 
 StatusOr<ToaFormat> ParseToaFormat(std::string_view name) {
-  const std::string lower = [&] {
-    std::string out(name);
-    for (char& c : out) {
-      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
-  }();
+  std::string lower(name);
+  for (char& c : lower) {
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
   if (lower == "tempo2") return ToaFormat::kTempo2;
   if (lower == "princeton") return ToaFormat::kPrinceton;
   if (lower == "parkes") return ToaFormat::kParkes;
@@ -308,72 +149,204 @@ std::string_view ToaFormatName(ToaFormat format) {
   return "unknown";
 }
 
-StatusOr<std::vector<Toa>> ParseToas(std::string_view text,
-                                     std::optional<ToaFormat> format) {
-  std::vector<Toa> toas;
-  bool tempo2 = format == ToaFormat::kTempo2;
-  for (std::string_view line : SplitLines(text)) {
-    ToaFormat detected = ToaFormat::kTempo2;
-    const LineType type = Classify(line, tempo2, detected);
-    if (type == LineType::kCommand) {
-      const std::vector<std::string_view> fields = SplitWhitespace(line);
-      if (fields.size() >= 2 && ToUpper(fields[0]) == "FORMAT" &&
-          fields[1] == "1") {
-        tempo2 = true;
+bool Toa::SameFields(const Toa& other) const {
+  return format == other.format && name == other.name && freq == other.freq &&
+         mjd.day == other.mjd.day && mjd.frac == other.mjd.frac &&
+         error == other.error && obs == other.obs && dm == other.dm &&
+         phase == other.phase && flags == other.flags &&
+         decimals == other.decimals;
+}
+
+StatusOr<Toa> ParseToa(std::string_view line, ToaFormat format) {
+  Toa toa;
+  toa.format = format;
+  toa.raw = std::string(line);
+  switch (format) {
+    case ToaFormat::kPrinceton: {
+      toa.obs = std::string(Columns(line, 0, 1));
+      toa.name = std::string(Trim(Columns(line, 2, 15)));
+      PRIWO_ASSIGN_OR_RETURN(toa.freq, Number(Columns(line, 15, 24), "freq"));
+      PRIWO_RETURN_IF_ERROR(SetMjd(toa, Columns(line, 24, 44)));
+      PRIWO_ASSIGN_OR_RETURN(toa.error,
+                             Number(Columns(line, 44, 53), "uncertainty"));
+      PRIWO_ASSIGN_OR_RETURN(toa.dm,
+                             OptionalNumber(Columns(line, 68, 78), "DM"));
+      break;
+    }
+    case ToaFormat::kParkes: {
+      toa.name = std::string(Trim(Columns(line, 1, 25)));
+      PRIWO_ASSIGN_OR_RETURN(toa.freq, Number(Columns(line, 25, 34), "freq"));
+      PRIWO_RETURN_IF_ERROR(SetMjd(toa, Columns(line, 34, 55)));
+      PRIWO_ASSIGN_OR_RETURN(toa.phase,
+                             OptionalNumber(Columns(line, 55, 63), "phase"));
+      PRIWO_ASSIGN_OR_RETURN(toa.error,
+                             Number(Columns(line, 63, 71), "uncertainty"));
+      toa.obs = std::string(Columns(line, 79, 80));
+      break;
+    }
+    case ToaFormat::kItoa: {
+      toa.name = std::string(Trim(Columns(line, 0, 9)));
+      PRIWO_RETURN_IF_ERROR(SetMjd(toa, Columns(line, 9, 28)));
+      PRIWO_ASSIGN_OR_RETURN(toa.error,
+                             Number(Columns(line, 28, 34), "uncertainty"));
+      PRIWO_ASSIGN_OR_RETURN(toa.freq, Number(Columns(line, 34, 45), "freq"));
+      PRIWO_ASSIGN_OR_RETURN(toa.dm,
+                             OptionalNumber(Columns(line, 45, 55), "DM"));
+      toa.obs = std::string(Trim(Columns(line, 57, 59)));
+      break;
+    }
+    case ToaFormat::kTempo2: {
+      const std::vector<std::string_view> tokens = SplitWhitespace(line);
+      if (tokens.size() < 5) {
+        return InvalidArgumentError("A TEMPO2 TOA NEEDS AT LEAST 5 FIELDS: \"" +
+                                    std::string(line) + "\". ABORT.");
       }
-      continue;
+      toa.name = std::string(tokens[0]);
+      PRIWO_ASSIGN_OR_RETURN(toa.freq, Number(tokens[1], "freq"));
+      PRIWO_RETURN_IF_ERROR(SetMjd(toa, tokens[2]));
+      PRIWO_ASSIGN_OR_RETURN(toa.error, Number(tokens[3], "uncertainty"));
+      toa.obs = std::string(tokens[4]);
+      for (std::size_t i = 5; i < tokens.size(); i += 2) {
+        const std::string_view flag = tokens[i];
+        if (flag.size() < 2 || flag[0] != '-' || ParseDouble(flag, "").ok()) {
+          return InvalidArgumentError("EXPECTED A -FLAG, FOUND \"" +
+                                      std::string(flag) + "\". ABORT.");
+        }
+        toa.flags.emplace_back(
+            std::string(flag.substr(1)),
+            i + 1 < tokens.size() ? std::string(tokens[i + 1]) : "");
+      }
+      break;
     }
-    if (type == LineType::kComment || type == LineType::kBlank) continue;
-    // A forced format reads every line that is not a comment, a command or
-    // blank as a TOA in that format.
-    if (format.has_value()) {
-      PRIWO_ASSIGN_OR_RETURN(Toa toa, ParseLine(line, *format));
-      toas.push_back(std::move(toa));
-      continue;
+  }
+  return toa;
+}
+
+StatusOr<std::string> FormatToa(const Toa& toa) {
+  if (toa.raw) {
+    const StatusOr<Toa> original = ParseToa(*toa.raw, toa.format);
+    if (original.ok() && original->SameFields(toa)) return *toa.raw;
+  }
+  if (!(toa.mjd.frac >= 0.0 && toa.mjd.frac < 1.0)) {
+    return InvalidArgumentError("TOAMJDF MUST BE IN [0, 1). ABORT.");
+  }
+  const std::string mjd =
+      FormatMjd(toa.mjd, std::max<int>(1, static_cast<int>(toa.decimals)));
+  switch (toa.format) {
+    case ToaFormat::kPrinceton: {
+      PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 1, "site"));
+      if (toa.obs.empty()) {
+        return InvalidArgumentError(
+            "A PRINCETON TOA NEEDS A SITE CODE. ABORT.");
+      }
+      PRIWO_RETURN_IF_ERROR(Fit(toa.name, 13, "name"));
+      PRIWO_RETURN_IF_ERROR(Fit(mjd, 20, "TOA"));
+      std::string line = toa.obs + " " + Left(toa.name, 13) +
+                         StrFormat("%9.3f", toa.freq) + Right(mjd, 20) +
+                         StrFormat("%9.2f", toa.error);
+      if (toa.dm) line += std::string(15, ' ') + StrFormat("%10.4f", *toa.dm);
+      return line;
     }
-    if (type == LineType::kUnknown) {
+    case ToaFormat::kParkes: {
+      PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 1, "site"));
+      PRIWO_RETURN_IF_ERROR(Fit(toa.name, 24, "name"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string fixed, FixedToa(mjd, 7));
+      return " " + Left(toa.name, 24) + StrFormat("%9.3f", toa.freq) + fixed +
+             StrFormat("%8.2f%8.2f", toa.phase.value_or(0.0), toa.error) +
+             std::string(8, ' ') + toa.obs;
+    }
+    case ToaFormat::kItoa: {
+      PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 2, "site"));
+      PRIWO_RETURN_IF_ERROR(Fit(toa.name, 9, "name"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string fixed, FixedToa(mjd, 5));
+      return Left(toa.name, 9) + fixed +
+             StrFormat("%6.2f%11.4f%10.6f  ", toa.error, toa.freq,
+                       toa.dm.value_or(0.0)) +
+             Left(toa.obs, 2);
+    }
+    case ToaFormat::kTempo2: {
+      if (toa.name.empty() || toa.obs.empty()) {
+        return InvalidArgumentError(
+            "TEMPO2 TOAS NEED A NAME AND A SITE. ABORT.");
+      }
+      std::string line = toa.name + StrFormat(" %.6f ", toa.freq) + mjd +
+                         StrFormat(" %.3f ", toa.error) + toa.obs;
+      for (const auto& [key, value] : toa.flags) {
+        line += " -";
+        line += key;
+        line += ' ';
+        line += value;
+      }
+      return line;
+    }
+  }
+  return InvalidArgumentError("UNKNOWN TOA FORMAT. ABORT.");
+}
+
+StatusOr<ToaFile> ParseToas(std::string_view text) {
+  ToaFile file;
+  file.crlf = text.find("\r\n") != std::string_view::npos;
+  file.final_newline = text.empty() || text.back() == '\n';
+  bool tempo2 = false;
+  for (std::string_view line : SplitLines(text)) {
+    ToaLine entry;
+    std::optional<ToaFormat> format;
+    if (IsPrinceton(line)) {
+      format = ToaFormat::kPrinceton;
+    } else if (IsComment(line)) {
+      entry.kind = ToaLineKind::kComment;
+    } else if (IsCommand(line)) {
+      entry.kind = ToaLineKind::kCommand;
+      const std::vector<std::string_view> tokens = SplitWhitespace(line);
+      if (ToUpper(tokens[0]) == "FORMAT") {
+        tempo2 = tokens.size() > 1 && tokens[1] == "1";
+      }
+    } else if (Trim(line).empty()) {
+      entry.kind = ToaLineKind::kBlank;
+    } else if (line.starts_with(' ') && line.size() > 41 && line[41] == '.') {
+      format = ToaFormat::kParkes;
+    } else if (tempo2 || line.size() > 80) {
+      format = ToaFormat::kTempo2;
+    } else if (!IsSpace(line[0]) && line.size() > 14 && !IsSpace(line[1]) &&
+               line[14] == '.') {
+      format = ToaFormat::kItoa;
+    } else {
       return InvalidArgumentError("CANNOT RECOGNISE TOA LINE: \"" +
                                   std::string(line) + "\". ABORT.");
     }
-    PRIWO_ASSIGN_OR_RETURN(Toa toa, ParseLine(line, detected));
-    toas.push_back(std::move(toa));
+    if (format) {
+      PRIWO_ASSIGN_OR_RETURN(entry.toa, ParseToa(line, *format));
+    } else {
+      entry.text = std::string(line);
+    }
+    file.lines.push_back(std::move(entry));
   }
-  return toas;
+  return file;
 }
 
-StatusOr<std::string> FormatToas(const std::vector<Toa>& toas,
-                                 std::optional<ToaFormat> format) {
-  bool any_tempo2 = false;
-  bool any_other = false;
-  for (const Toa& toa : toas) {
-    const ToaFormat used = format.value_or(toa.format);
-    any_tempo2 = any_tempo2 || used == ToaFormat::kTempo2;
-    any_other = any_other || used != ToaFormat::kTempo2;
-  }
-  if (any_tempo2 && any_other) {
-    return InvalidArgumentError(
-        "CANNOT MIX TEMPO2 AND OTHER TOA FORMATS IN ONE FILE. ABORT.");
-  }
-  std::string out = any_tempo2 ? "FORMAT 1\n" : "";
-  for (const Toa& toa : toas) {
-    PRIWO_ASSIGN_OR_RETURN(const std::string line,
-                           FormatLine(toa, format.value_or(toa.format)));
-    out += line;
-    out += '\n';
+StatusOr<std::string> FormatToas(const ToaFile& file) {
+  const std::string eol = file.crlf ? "\r\n" : "\n";
+  std::string out;
+  for (std::size_t i = 0; i < file.lines.size(); ++i) {
+    const ToaLine& line = file.lines[i];
+    if (line.kind == ToaLineKind::kToa) {
+      PRIWO_ASSIGN_OR_RETURN(const std::string text, FormatToa(line.toa));
+      out += text;
+    } else {
+      out += line.text;
+    }
+    if (i + 1 < file.lines.size() || file.final_newline) out += eol;
   }
   return out;
 }
 
-StatusOr<std::vector<Toa>> ReadToas(const std::filesystem::path& path,
-                                    std::optional<ToaFormat> format) {
+StatusOr<ToaFile> ReadToas(const std::filesystem::path& path) {
   PRIWO_ASSIGN_OR_RETURN(const std::string text, ReadWholeFile(path));
-  return ParseToas(text, format);
+  return ParseToas(text);
 }
 
-Status WriteToas(const std::filesystem::path& path,
-                 const std::vector<Toa>& toas,
-                 std::optional<ToaFormat> format) {
-  PRIWO_ASSIGN_OR_RETURN(const std::string text, FormatToas(toas, format));
+Status WriteToas(const std::filesystem::path& path, const ToaFile& file) {
+  PRIWO_ASSIGN_OR_RETURN(const std::string text, FormatToas(file));
   return WriteWholeFile(path, text);
 }
 

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "priwo/base/text.hpp"
 
@@ -19,6 +20,9 @@ namespace {
 
 constexpr std::string_view kStartFlag = "HEADER_START";
 constexpr std::string_view kEndFlag = "HEADER_END";
+constexpr std::string_view kTableStart = "FREQUENCY_START";
+constexpr std::string_view kTableEnd = "FREQUENCY_END";
+constexpr std::string_view kTableKey = "frequency_table";
 constexpr double kRadToDeg =
     57.295779513082320876798154814105170332405472466564;
 constexpr double kArcsecToRad =
@@ -74,6 +78,10 @@ constexpr std::array kKeyTable = {
     KeyType{"obs_time", FieldType::kString},
     KeyType{"signed", FieldType::kInt8},
     KeyType{"accel", FieldType::kDouble},
+    KeyType{"nbins", FieldType::kInt32},
+    // A C long in SIGPROC: 8 bytes on 64-bit Unix systems.
+    KeyType{"npuls", FieldType::kInt64},
+    KeyType{"frequency_table", FieldType::kFrequencyTable},
 };
 
 constexpr std::array<std::string_view, 8> kDerivedKeys = {
@@ -185,7 +193,29 @@ StatusOr<Header> ReadHeader(InputFile& file) {
   while (true) {
     PRIWO_ASSIGN_OR_RETURN(std::string key, ReadString(file, endian));
     if (key == kEndFlag) break;
+    if (key == kTableEnd) continue;
+    if (key == kTableStart) {
+      // "fchannel" values follow until FREQUENCY_END.
+      std::vector<double> table;
+      while (true) {
+        PRIWO_ASSIGN_OR_RETURN(std::string inner, ReadString(file, endian));
+        if (inner == kTableEnd) break;
+        if (inner != "fchannel") {
+          return InvalidArgumentError("INVALID KEY \"" + inner +
+                                      "\" IN SIGPROC FREQUENCY TABLE. ABORT.");
+        }
+        PRIWO_ASSIGN_OR_RETURN(const double frequency,
+                               ReadScalar<double>(file, endian));
+        table.push_back(frequency);
+      }
+      header.fields.push_back({std::string(kTableKey), std::move(table)});
+      continue;
+    }
     const std::optional<FieldType> type = LookupKey(key);
+    if (!type.has_value() || *type == FieldType::kFrequencyTable) {
+      return InvalidArgumentError("INVALID KEY \"" + key +
+                                  "\" IN SIGPROC HDR. ABORT.");
+    }
     if (!type.has_value()) {
       return InvalidArgumentError("INVALID KEY \"" + key +
                                   "\" IN SIGPROC HDR. ABORT.");
@@ -210,6 +240,13 @@ StatusOr<Header> ReadHeader(InputFile& file) {
         PRIWO_ASSIGN_OR_RETURN(field.value, ReadString(file, endian));
         break;
       }
+      case FieldType::kInt64: {
+        PRIWO_ASSIGN_OR_RETURN(field.value,
+                               ReadScalar<std::int64_t>(file, endian));
+        break;
+      }
+      case FieldType::kFrequencyTable:
+        break;  // Handled above.
     }
     header.fields.push_back(std::move(field));
   }
@@ -231,13 +268,22 @@ StatusOr<std::string> SerializeHeader(const Header& header) {
       return TypeMismatchError("WRONG TYPE FOR KEY \"" + field.key +
                                "\" IN SIGPROC HDR. ABORT.");
     }
+    if (const auto* table = std::get_if<std::vector<double>>(&field.value)) {
+      AppendString(out, kTableStart, endian);
+      for (double frequency : *table) {
+        AppendString(out, "fchannel", endian);
+        AppendScalar(out, frequency, endian);
+      }
+      AppendString(out, kTableEnd, endian);
+      continue;
+    }
     AppendString(out, field.key, endian);
     std::visit(
         [&](const auto& value) {
           using T = std::decay_t<decltype(value)>;
           if constexpr (std::is_same_v<T, std::string>) {
             AppendString(out, value, endian);
-          } else {
+          } else if constexpr (!std::is_same_v<T, std::vector<double>>) {
             AppendScalar(out, value, endian);
           }
         },

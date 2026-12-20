@@ -1,4 +1,6 @@
-"""Tests for priwo.timing.toas."""
+"""Tests for priwo.timing.readtoas/writetoas."""
+
+import filecmp
 
 import pytest
 
@@ -12,53 +14,78 @@ FILES = {
 }
 
 
-def _toa_lines(path):
-    skip = ("C ", "#", "MODE", "FORMAT", "JUMP", "INCLUDE")
-    return [
-        line.rstrip()
-        for line in path.read_text().splitlines()
-        if line.strip() and not line.startswith(skip)
-    ]
+def _toas(entries):
+    return [entry for entry in entries if entry["kind"] == "toa"]
 
 
 @pytest.mark.parametrize("name", FILES)
 def test_read(datadir, name):
     fmt, count = FILES[name]
-    toas = readtoas(datadir / name)
+    toas = _toas(readtoas(datadir / name))
     assert len(toas) == count
     assert {toa["format"] for toa in toas} == {fmt}
-    assert readtoas(datadir / name, fmt) == toas
 
 
 @pytest.mark.parametrize("name", FILES)
 def test_roundtrip(datadir, tmp_path, name):
-    toas = readtoas(datadir / name)
-    writetoas(toas, tmp_path / name)
-    assert readtoas(tmp_path / name) == toas
-    # Every TOA line comes back as it was, apart from trailing spaces.
-    assert _toa_lines(tmp_path / name) == _toa_lines(datadir / name)
+    writetoas(readtoas(datadir / name), tmp_path / name)
+    assert filecmp.cmp(datadir / name, tmp_path / name, shallow=False)
 
 
-def test_precision(datadir):
-    toa = readtoas(datadir / "toas_tempo2.tim")[0]
+def test_other_lines(datadir):
+    entries = readtoas(datadir / "toas_tempo2.tim")
+    kinds = [entry["kind"] for entry in entries[:8]]
+    assert kinds[:4] == ["comment"] * 4
+    assert entries[4] == {"kind": "command", "text": "MODE 1", "eol": "\n"}
+    assert entries[5]["text"] == "FORMAT 1"
+    princeton = readtoas(datadir / "toas_princeton.tim")
+    assert princeton[0]["kind"] == "command"
+    assert princeton[0]["eol"] == "\r\n"
+
+
+def test_values(datadir):
+    toa = _toas(readtoas(datadir / "toas_tempo2.tim"))[0]
     assert toa["toamjdi"] == 53393
     assert toa["toamjdf"] == 0.561383615118386
+    assert toa["decimals"] == 15
+    assert toa["toaerr"] == 0.178
+    assert toa["obs"] == "ao"
     assert toa["flags"]["fe"] == "L-wide"
     assert list(toa["flags"])[:3] == ["fe", "be", "f"]
+    parkes = _toas(readtoas(datadir / "toas_parkes.tim"))[0]
+    assert parkes["phase"] == 0.0
+    assert parkes["dm"] is None
+
+
+def test_edit_reformats_only_that_line(datadir, tmp_path):
+    entries = readtoas(datadir / "toas_princeton.tim")
+    toas = _toas(entries)
+    toas[0]["toaerr"] = 1.5
+    writetoas(entries, tmp_path / "x.tim")
+    before = (datadir / "toas_princeton.tim").read_bytes().split(b"\r\n")
+    after = (tmp_path / "x.tim").read_bytes().split(b"\r\n")
+    changed = [
+        i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b
+    ]
+    assert changed == [1]
+    assert _toas(readtoas(tmp_path / "x.tim"))[0]["toaerr"] == 1.5
 
 
 def test_convert_format(datadir, tmp_path):
-    toas = readtoas(datadir / "toas_princeton.tim")
-    writetoas(toas, tmp_path / "x.tim", "tempo2")
-    back = readtoas(tmp_path / "x.tim")
-    assert [t["toamjdf"] for t in back] == [t["toamjdf"] for t in toas]
+    entries = readtoas(datadir / "toas_itoa.tim")
+    writetoas(entries, tmp_path / "x.tim", "tempo2")
+    back = _toas(readtoas(tmp_path / "x.tim"))
+    assert {toa["format"] for toa in back} == {"tempo2"}
+    assert [t["toamjdf"] for t in back] == [
+        t["toamjdf"] for t in _toas(entries)
+    ]
 
 
-def test_mixing_rejected(datadir, tmp_path):
-    toas = readtoas(datadir / "toas_princeton.tim")
-    toas[0] = {**toas[0], "format": "tempo2", "name": "x"}
-    with pytest.raises(ValueError, match="MIX"):
-        writetoas(toas, tmp_path / "x.tim")
+def test_field_too_wide(datadir, tmp_path):
+    entries = readtoas(datadir / "toas_princeton.tim")
+    _toas(entries)[0]["obs"] = "ao"
+    with pytest.raises(ValueError, match="WIDER"):
+        writetoas(entries, tmp_path / "x.tim")
     assert not (tmp_path / "x.tim").exists()
 
 
@@ -67,11 +94,4 @@ def test_unrecognised_line(datadir, tmp_path):
     lines[3] = "this is not a toa"
     (tmp_path / "x.tim").write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="RECOGNISE"):
-        readtoas(tmp_path / "x.tim")
-
-
-def test_odd_flags(datadir, tmp_path):
-    text = (datadir / "toas_tempo2.tim").read_text()
-    (tmp_path / "x.tim").write_text(text.replace("-to -0.839e-6", "-to", 1))
-    with pytest.raises(ValueError, match="PAIRS"):
         readtoas(tmp_path / "x.tim")

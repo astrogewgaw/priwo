@@ -1,8 +1,12 @@
 // Copyright 2026 The priwo Authors
 //
 // PRESTO best-profile (*.bestprof) files, as written by prepfold
-// (PRESTO src/prepfold_plot.c, write_bestprof). The writer reproduces
-// PRESTO's printf formats, so a file read and written back is identical.
+// (PRESTO src/prepfold_plot.c, write_bestprof).
+//
+// The header is kept entry by entry, as text, so every value keeps the
+// digits it was written with; typed values are parsed from it. When a typed
+// value changes, only its entry is reformatted, with PRESTO's printf
+// formats. CRLF line endings are remembered.
 
 #ifndef PRIWO_PRESTO_BESTPROF_HPP_
 #define PRIWO_PRESTO_BESTPROF_HPP_
@@ -25,8 +29,21 @@ struct Measured {
   double error = 0.0;
 };
 
+// One "# key = value" header line.
+struct BestprofEntry {
+  std::string key;    // E.g. "P_topo (ms)".
+  char sep = '=';     // '=', or '<' for Prob(Noise).
+  std::string value;  // Exactly as written.
+
+  bool operator==(const BestprofEntry&) const = default;
+};
+
 // The contents of a .bestprof file. Optional fields are written as "N/A".
 struct Bestprof {
+  // The header as read, entry by entry; empty for a new file.
+  std::vector<BestprofEntry> entries;
+  bool crlf = false;
+
   std::string filename;
   std::string candidate;
   std::string telescope;

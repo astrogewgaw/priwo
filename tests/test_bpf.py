@@ -2,8 +2,6 @@
 
 import filecmp
 
-import pytest
-
 from priwo import readbpf, writebpf
 
 
@@ -26,16 +24,31 @@ def test_values(datadir):
     assert data.shape == (128,)
 
 
-def test_wrong_nbins(datadir, tmp_path):
-    meta, data = readbpf(datadir / "test.bestprof")
-    with pytest.raises(ValueError, match="NBINS"):
-        writebpf(meta, data[:-1], tmp_path / "x.bestprof")
-    assert not (tmp_path / "x.bestprof").exists()
-
-
-def test_unknown_key(datadir, tmp_path):
-    bad = tmp_path / "bad.bestprof"
+def test_unknown_key_kept(datadir, tmp_path):
     text = (datadir / "test.bestprof").read_text()
-    bad.write_text(text.replace("# Telescope ", "# Telescopy "))
-    with pytest.raises(ValueError, match="UNKNOWN KEY"):
-        readbpf(bad)
+    (tmp_path / "in.bestprof").write_text(
+        text.replace("# Telescope ", "# Telescopy ")
+    )
+    meta, data = readbpf(tmp_path / "in.bestprof")
+    assert ("Telescopy", "=", "GMRT") in meta["header"]
+    writebpf(meta, data, tmp_path / "out.bestprof")
+    assert filecmp.cmp(tmp_path / "in.bestprof", tmp_path / "out.bestprof")
+
+
+def test_edit_reformats_only_that_entry(datadir, tmp_path):
+    meta, data = readbpf(datadir / "test.bestprof")
+    meta["dm"] = 30.0
+    writebpf(meta, data, tmp_path / "x.bestprof")
+    before = (datadir / "test.bestprof").read_text().splitlines()
+    after = (tmp_path / "x.bestprof").read_text().splitlines()
+    changed = [b for a, b in zip(before, after, strict=True) if a != b]
+    assert changed == ["# Best DM          =  30.000"]
+
+
+def test_crlf(datadir, tmp_path):
+    text = (datadir / "test.bestprof").read_bytes().replace(b"\n", b"\r\n")
+    (tmp_path / "in.bestprof").write_bytes(text)
+    meta, data = readbpf(tmp_path / "in.bestprof")
+    assert meta["crlf"] is True
+    writebpf(meta, data, tmp_path / "out.bestprof")
+    assert (tmp_path / "out.bestprof").read_bytes() == text
