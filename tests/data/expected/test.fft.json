@@ -1,0 +1,25 @@
+{
+ "file": "test.fft",
+ "format": "presto.fft",
+ "roundtrip": "bytes",
+ "values": {
+  "nsamples": 131072,
+  "data": {
+   "dtype": "complex64",
+   "shape": [
+    65536
+   ],
+   "sha256": "82534ccdab0f0f4436e88714418e6f11b20921b67e9ae263babaa34ccee8bd7f",
+   "first": [
+    58380005376.0,
+    98304.0,
+    -13572229.0,
+    26292504.0,
+    -27314870.0,
+    -32283686.0,
+    35127840.0,
+    -8847217.0
+   ]
+  }
+ }
+}

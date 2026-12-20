@@ -1,0 +1,41 @@
+{
+ "file": "test_ui8.tim",
+ "format": "sigproc.tim",
+ "roundtrip": "bytes",
+ "values": {
+  "header": {
+   "source_name": "SomePulsar",
+   "telescope_id": 0,
+   "machine_id": 0,
+   "src_raj": 202130.73299999998,
+   "src_dej": 402646.04000000004,
+   "az_start": 0.0,
+   "za_start": 0.0,
+   "signed": 0,
+   "data_type": 2,
+   "refdm": 187.5503692626953,
+   "fch1": 1732.0,
+   "barycentric": 0,
+   "nchans": 1,
+   "nbits": 8,
+   "tstart": 58900.14229166666,
+   "tsamp": 6.4e-05,
+   "nifs": 1,
+   "endian": "little",
+   "size": 329
+  },
+  "data": {
+   "dtype": "uint8",
+   "shape": [
+    16
+   ],
+   "sha256": "be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991",
+   "first": [
+    0,
+    1,
+    2,
+    3
+   ]
+  }
+ }
+}

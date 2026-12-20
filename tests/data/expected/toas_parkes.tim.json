@@ -1,0 +1,146 @@
+{
+ "file": "toas_parkes.tim",
+ "format": "timing.toas",
+ "roundtrip": "bytes",
+ "values": {
+  "nlines": 5172,
+  "crlf": false,
+  "final_newline": true,
+  "others": [
+   [
+    1026,
+    "command",
+    "JUMP"
+   ],
+   [
+    1120,
+    "command",
+    "JUMP"
+   ],
+   [
+    1534,
+    "command",
+    "JUMP"
+   ],
+   [
+    1635,
+    "command",
+    "JUMP"
+   ],
+   [
+    1993,
+    "command",
+    "JUMP"
+   ],
+   [
+    2183,
+    "command",
+    "JUMP"
+   ],
+   [
+    2487,
+    "command",
+    "JUMP"
+   ],
+   [
+    3731,
+    "command",
+    "JUMP"
+   ],
+   [
+    3944,
+    "command",
+    "JUMP"
+   ]
+  ],
+  "ntoas": 5163,
+  "first": [
+   {
+    "format": "parkes",
+    "name": "c940121_173431.FF   0  0",
+    "freq": 1522.369,
+    "toamjdi": 49373,
+    "toamjdf": 0.2743634850894,
+    "toaerr": 0.2,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   },
+   {
+    "format": "parkes",
+    "name": "c940121_173431.FF   1  0",
+    "freq": 1522.659,
+    "toamjdi": 49373,
+    "toamjdf": 0.2750117547243,
+    "toaerr": 0.2,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   },
+   {
+    "format": "parkes",
+    "name": "c940121_173431.FF   2  0",
+    "freq": 1523.117,
+    "toamjdi": 49373,
+    "toamjdf": 0.2756600243556,
+    "toaerr": 0.2,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   }
+  ],
+  "last": [
+   {
+    "format": "parkes",
+    "name": "d960801_220843.FF  13  0",
+    "freq": 1676.26,
+    "toamjdi": 50296,
+    "toamjdf": 0.9372824771775,
+    "toaerr": 0.2,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   },
+   {
+    "format": "parkes",
+    "name": "d960801_220843.FF  14  0",
+    "freq": 1676.26,
+    "toamjdi": 50296,
+    "toamjdf": 0.9383474717878,
+    "toaerr": 0.3,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   },
+   {
+    "format": "parkes",
+    "name": "d960801_220843.FF  15  0",
+    "freq": 1676.26,
+    "toamjdi": 50296,
+    "toamjdf": 0.9394124664236,
+    "toaerr": 0.2,
+    "obs": "7",
+    "dm": null,
+    "phase": 0.0,
+    "decimals": 13,
+    "flags": []
+   }
+  ],
+  "sums": {
+   "freq": 7790677.062999855,
+   "toaerr": 965.9000000000419,
+   "toamjdi": 257662360.0,
+   "toamjdf": 2546.62505133859
+  }
+ }
+}

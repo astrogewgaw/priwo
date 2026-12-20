@@ -1,0 +1,32 @@
+{
+ "file": "resid2.tmp",
+ "format": "timing.residuals",
+ "roundtrip": "bytes",
+ "values": {
+  "endian": "little",
+  "markersize": 4,
+  "ntoas": 5163,
+  "first": {
+   "barytoas": 49373.2757831397,
+   "postfitphz": -6.128012751180886e-05,
+   "postfittime": -3.5281738199482827e-07,
+   "orbitphz": 0.7498187493765727,
+   "baryfreq": 1522.4223178860395,
+   "weight": 1.0,
+   "uncertainty": 2e-07,
+   "prefitphz": 0.0,
+   "ddm": 0.0
+  },
+  "sums": {
+   "barytoas": 257664907.9781277,
+   "postfitphz": 6.12795404697497e-14,
+   "postfittime": 3.5221345188552e-16,
+   "orbitphz": 2797.522051561973,
+   "baryfreq": 7790684.912705983,
+   "weight": 5163.0,
+   "uncertainty": 0.0009658999999999344,
+   "prefitphz": -0.13471274636685848,
+   "ddm": 0.0
+  }
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "file": "test_radio_breaks.inf",
+ "format": "presto.inf",
+ "roundtrip": "bytes",
+ "values": {
+  "filename": "fake_presto_radio_breaks",
+  "telescope": "Parkes",
+  "instrument": "Multibeam",
+  "object": "Pulsar",
+  "ra": "00:00:01.0000",
+  "dec": "-00:00:01.0000",
+  "observer": "Kenji Oba",
+  "mjdi": 59000,
+  "mjdf": 0.0,
+  "barycentered": true,
+  "nsamples": 16,
+  "samptime": 6.4e-05,
+  "emband": "Radio",
+  "beamdiam": 981.0,
+  "dm": 42.42,
+  "cfreq": 1182.1953125,
+  "bw": 400.0,
+  "nchannels": 1024,
+  "chanwidth": 0.390625,
+  "analyst": "Space Sheriff Gavan",
+  "onoffs": [
+   [
+    0,
+    14
+   ],
+   [
+    15,
+    15
+   ]
+  ],
+  "notes": "Input filterbank samples have 2 bits.",
+  "legacy_labels": false,
+  "crlf": false
+ }
+}

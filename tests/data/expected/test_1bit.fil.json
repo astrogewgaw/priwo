@@ -1,0 +1,43 @@
+{
+ "file": "test_1bit.fil",
+ "format": "sigproc.fil",
+ "roundtrip": "bytes",
+ "values": {
+  "header": {
+   "rawdatafile": "unknown",
+   "source_name": "J0534+2200",
+   "machine_id": 0,
+   "telescope_id": 4,
+   "src_raj": 53431.9,
+   "src_dej": 220052.0,
+   "az_start": 0.0,
+   "za_start": 0.0,
+   "data_type": 1,
+   "fch1": 4030.0,
+   "foff": -4.0,
+   "nchans": 832,
+   "nbeams": 0,
+   "ibeam": 0,
+   "nbits": 1,
+   "tstart": 58543.330387241345,
+   "tsamp": 0.000512,
+   "nifs": 1,
+   "endian": "little",
+   "size": 351
+  },
+  "data": {
+   "dtype": "uint8",
+   "shape": [
+    832,
+    4096
+   ],
+   "sha256": "4e5b4231c824725183803671978ea059220f1bea6f43f778d592d6f3fd90c555",
+   "first": [
+    0,
+    1,
+    1,
+    0
+   ]
+  }
+ }
+}

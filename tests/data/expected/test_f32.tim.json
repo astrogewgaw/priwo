@@ -1,0 +1,40 @@
+{
+ "file": "test_f32.tim",
+ "format": "sigproc.tim",
+ "roundtrip": "bytes",
+ "values": {
+  "header": {
+   "source_name": "Pulsar",
+   "telescope_id": 4,
+   "machine_id": 10,
+   "src_raj": 63642.23,
+   "src_dej": -454405.0,
+   "az_start": 0.0,
+   "za_start": 0.0,
+   "data_type": 2,
+   "refdm": 26.31,
+   "fch1": 1581.8046875,
+   "barycentric": 0,
+   "nchans": 1,
+   "nbits": 32,
+   "tstart": 56771.1303125,
+   "tsamp": 6.4e-05,
+   "nifs": 1,
+   "endian": "little",
+   "size": 314
+  },
+  "data": {
+   "dtype": "float32",
+   "shape": [
+    16
+   ],
+   "sha256": "58dda328598e2f7fe472621bfc54935aaa354d1a6ebcaf9562cd743fd575eb19",
+   "first": [
+    0.0,
+    1.0,
+    2.0,
+    3.0
+   ]
+  }
+ }
+}

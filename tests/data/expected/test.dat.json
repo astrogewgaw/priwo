@@ -1,0 +1,21 @@
+{
+ "file": "test.dat",
+ "format": "presto.dat",
+ "roundtrip": "bytes",
+ "values": {
+  "nsamples": 131072,
+  "data": {
+   "dtype": "float32",
+   "shape": [
+    131072
+   ],
+   "sha256": "9a3c4b569327a01f42941c192e21927a866f51331b337a412eb653a9aef293da",
+   "first": [
+    444259.0,
+    445709.0,
+    445747.0,
+    446036.0
+   ]
+  }
+ }
+}

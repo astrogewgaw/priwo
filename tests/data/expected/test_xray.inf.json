@@ -1,0 +1,28 @@
+{
+ "file": "test_xray.inf",
+ "format": "presto.inf",
+ "roundtrip": "bytes",
+ "values": {
+  "filename": "fake_presto_xray",
+  "telescope": "Chandra",
+  "instrument": "HRC-S",
+  "object": "Pulsar",
+  "ra": "00:00:01.0000",
+  "dec": "-00:00:01.0000",
+  "observer": "Kenji Oba",
+  "mjdi": 59000,
+  "mjdf": 0.0,
+  "barycentered": true,
+  "nsamples": 16,
+  "samptime": 6.4e-05,
+  "emband": "X-ray",
+  "fov": 3.0,
+  "cE": 1.0,
+  "bpE": 5.0,
+  "analyst": "Space Sheriff Gavan",
+  "onoffs": [],
+  "notes": "Full ms-resolution analysis",
+  "legacy_labels": true,
+  "crlf": false
+ }
+}

@@ -1,0 +1,131 @@
+{
+ "file": "test.pfd",
+ "format": "presto.pfd",
+ "roundtrip": "bytes",
+ "values": {
+  "ndms": 257,
+  "nperiods": 201,
+  "npdots": 201,
+  "nsub": 128,
+  "npart": 60,
+  "nbins": 128,
+  "nchan": 512,
+  "pstep": 1,
+  "pdstep": 2,
+  "dmstep": 1,
+  "ndmfact": 1,
+  "npfact": 1,
+  "filename": "J1646-2142_500_200_512_2.15jul2k19.raw0.fil",
+  "candname": "PSR_1646-2142",
+  "telescope": "GMRT",
+  "pgdev": "J1646-2142_500_200_512_2.15jul2k19.raw0.new_freq_PSR_1646-2142.pfd.ps/CPS",
+  "ra": "16:46:18.1250",
+  "dec": "-21:42:08.9063",
+  "tsamp": 1.024e-05,
+  "startT": 0.0,
+  "endT": 1.0,
+  "tepoch": 58679.6856653963,
+  "bepoch": 0.0,
+  "avgvoverc": 0.0,
+  "lofreq": 300.0,
+  "chanwid": 0.390625,
+  "bestdm": 29.741,
+  "topo": {
+   "power": 0.0,
+   "p": 0.005853475376566149,
+   "pd": -0.0,
+   "pdd": 0.0
+  },
+  "bary": {
+   "power": 0.0,
+   "p": 0.0,
+   "pd": 0.0,
+   "pdd": 0.0
+  },
+  "fold": {
+   "power": 0.0,
+   "f": 170.8386788476822,
+   "fd": 0.0,
+   "fdd": 0.0
+  },
+  "orbital": {
+   "p": 0.0,
+   "e": 0.0,
+   "x": 0.0,
+   "w": 0.0,
+   "t": 0.0,
+   "pd": 0.0,
+   "wd": 0.0
+  },
+  "dms": {
+   "dtype": "float64",
+   "shape": [
+    257
+   ],
+   "sha256": "0025a8ca8ddeb254399e1b91d68d29ec510b1895dc02492a556ae878a4c63ba9",
+   "first": [
+    29.61403811908228,
+    29.61503000877695,
+    29.61602189847162,
+    29.61701378816629
+   ]
+  },
+  "periods": {
+   "dtype": "float64",
+   "shape": [
+    201
+   ],
+   "sha256": "c90fefeb8891cac5f24b16ab46b1c3512572569e79803d3fe0cb01091668b633",
+   "first": [
+    0.005853485290991896,
+    0.005853485191847471,
+    0.005853485092703051,
+    0.005853484993558635
+   ]
+  },
+  "pdots": {
+   "dtype": "float64",
+   "shape": [
+    201
+   ],
+   "sha256": "db1e114de9c2401682737ed296e6483f8305dba4523093ee0a34099fb6763f81",
+   "first": [
+    1.468845195874169e-11,
+    1.4541567439154272e-11,
+    1.4394682919566854e-11,
+    1.4247798399979438e-11
+   ]
+  },
+  "profs": {
+   "dtype": "float64",
+   "shape": [
+    60,
+    128,
+    128
+   ],
+   "sha256": "e30c2dee2b0f7f01146de82e8521d850a80db8eb16fdb9fc9f42619350eb7b9a",
+   "first": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "stats": {
+   "dtype": "float64",
+   "shape": [
+    60,
+    128,
+    7
+   ],
+   "sha256": "5d6661aecf3768e8b0a4fb53d0a987e2f2bfe066f1ea9080c844b83f401d97fd",
+   "first": [
+    4394400.0,
+    0.0,
+    0.0,
+    128.0
+   ]
+  },
+  "endian": "little"
+ }
+}

@@ -1,0 +1,991 @@
+{
+ "file": "toas_tempo2.tim",
+ "format": "timing.toas",
+ "roundtrip": "bytes",
+ "values": {
+  "nlines": 20,
+  "crlf": false,
+  "final_newline": true,
+  "others": [
+   [
+    0,
+    "comment",
+    "C Converted by make_release.py on Tue Nov 29 21:56:57 2016 by pdemores"
+   ],
+   [
+    1,
+    "comment",
+    "C Original filename: 'J1713+0747/J1713+0747.djn2.tim'"
+   ],
+   [
+    2,
+    "comment",
+    "C Commented 443 simultaneous GASP TOAs"
+   ],
+   [
+    3,
+    "comment",
+    "C Commented 121 simultaneous ASP TOAs"
+   ],
+   [
+    4,
+    "command",
+    "MODE 1"
+   ],
+   [
+    5,
+    "command",
+    "FORMAT 1"
+   ],
+   [
+    6,
+    "comment",
+    "C Additional cut TOAs can be included via:"
+   ],
+   [
+    7,
+    "comment",
+    "C INCLUDE J1713+0747_NANOGrav_11yv0.cut"
+   ]
+  ],
+  "ntoas": 12,
+  "toas": [
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1430.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383615118386,
+    "toaerr": 0.178,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.36"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "0"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "396.51"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1426.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383617224115,
+    "toaerr": 0.194,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.14"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "1"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "363.82"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1422.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383619352581,
+    "toaerr": 0.198,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.13"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "2"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "357.03"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1418.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383621502336,
+    "toaerr": 0.207,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.1"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "3"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "341.05"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1414.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383623661847,
+    "toaerr": 0.23,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.24"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "4"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "307.13"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1410.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383625846755,
+    "toaerr": 0.15,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.23"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "5"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "473.59"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1406.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383628048693,
+    "toaerr": 0.125,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.33"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "6"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "565.76"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1402.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383630266169,
+    "toaerr": 0.137,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.2"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "7"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "517"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1398.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383632511265,
+    "toaerr": 0.135,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.26"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "8"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "524.07"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1394.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383634768089,
+    "toaerr": 0.159,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.19"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "9"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "444.28"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1390.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383637044842,
+    "toaerr": 0.177,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.02"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "10"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "402.32"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   },
+   {
+    "format": "tempo2",
+    "name": "53393.000009.3.000.000.9y.x.ff",
+    "freq": 1386.0,
+    "toamjdi": 53393,
+    "toamjdf": 0.561383639338558,
+    "toaerr": 0.181,
+    "obs": "ao",
+    "dm": null,
+    "phase": null,
+    "decimals": 15,
+    "flags": [
+     [
+      "fe",
+      "L-wide"
+     ],
+     [
+      "be",
+      "ASP"
+     ],
+     [
+      "f",
+      "L-wide_ASP"
+     ],
+     [
+      "bw",
+      "4"
+     ],
+     [
+      "tobs",
+      "240.97"
+     ],
+     [
+      "tmplt",
+      "J1713+0747.L-wide.PUPPI.9y.x.sum.sm"
+     ],
+     [
+      "gof",
+      "1.1"
+     ],
+     [
+      "nbin",
+      "2048"
+     ],
+     [
+      "nch",
+      "1"
+     ],
+     [
+      "chan",
+      "11"
+     ],
+     [
+      "subint",
+      "0"
+     ],
+     [
+      "snr",
+      "390.36"
+     ],
+     [
+      "wt",
+      "4"
+     ],
+     [
+      "proc",
+      "9y"
+     ],
+     [
+      "pta",
+      "NANOGrav"
+     ],
+     [
+      "to",
+      "-0.839e-6"
+     ]
+    ]
+   }
+  ]
+ }
+}

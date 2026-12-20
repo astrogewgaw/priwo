@@ -1,0 +1,40 @@
+{
+ "file": "test.tim",
+ "format": "sigproc.tim",
+ "roundtrip": "bytes",
+ "values": {
+  "header": {
+   "source_name": "J1807-0847",
+   "telescope_id": 6,
+   "machine_id": 0,
+   "src_raj": 180737.9999,
+   "src_dej": -84743.7463,
+   "az_start": 0.0,
+   "za_start": 0.0,
+   "data_type": 2,
+   "refdm": 112.3802,
+   "fch1": 920.0,
+   "barycentric": 0,
+   "nchans": 1,
+   "nbits": 32,
+   "tstart": 59313.30983797434,
+   "tsamp": 0.00016384,
+   "nifs": 1,
+   "endian": "little",
+   "size": 318
+  },
+  "data": {
+   "dtype": "float32",
+   "shape": [
+    131130
+   ],
+   "sha256": "8b56d8bb7e2a4bbe872d204643c077e4e26aad7b6a96a0ad2f7fbfd2ba8fc25b",
+   "first": [
+    -28.0,
+    110.0,
+    -190.0,
+    92.0
+   ]
+  }
+ }
+}

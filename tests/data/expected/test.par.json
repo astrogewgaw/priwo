@@ -1,0 +1,290 @@
+{
+ "file": "test.par",
+ "format": "timing.par",
+ "roundtrip": "bytes",
+ "values": {
+  "lines": [
+   {
+    "kind": "param",
+    "name": "PSR",
+    "selector": [],
+    "value": "0437-4715",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "RA",
+    "selector": [],
+    "value": "04:37:15.74818078",
+    "fit": "1",
+    "err": "0.00000094",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "DEC",
+    "selector": [],
+    "value": "-47:15:08.2315245",
+    "fit": "1",
+    "err": "0.0000211",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PMRA",
+    "selector": [],
+    "value": "121.2021",
+    "fit": "1",
+    "err": "0.0155",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PMDEC",
+    "selector": [],
+    "value": "-71.5156",
+    "fit": "1",
+    "err": "0.0203",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PX",
+    "selector": [],
+    "value": "6.8935",
+    "fit": "1",
+    "err": "0.3684",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "F0",
+    "selector": [],
+    "value": "173.6879491745311270",
+    "fit": "1",
+    "err": "0.0000000000007980",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "F1",
+    "selector": [],
+    "value": "-1.728577457548D-15",
+    "fit": "1",
+    "err": "2.410012118551D-20",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PEPOCH",
+    "selector": [],
+    "value": "50019.000000",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "START",
+    "selector": [],
+    "value": "49373.273",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "FINISH",
+    "selector": [],
+    "value": "50296.940",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "DM",
+    "selector": [],
+    "value": "2.644680",
+    "fit": "1",
+    "err": "0.000105",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "EPHEM",
+    "selector": [],
+    "value": "DE200",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "CLK",
+    "selector": [],
+    "value": "UTC(NIST)",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "NTOA",
+    "selector": [],
+    "value": "5163",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "TRES",
+    "selector": [],
+    "value": "0.87",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "TZRMJD",
+    "selector": [],
+    "value": "50025.82216446328543",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "TZRFRQ",
+    "selector": [],
+    "value": "1420.838",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "TZRSITE",
+    "selector": [],
+    "value": "7",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "NPRNT",
+    "selector": [],
+    "value": "2",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "NITS",
+    "selector": [],
+    "value": "1",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "BINARY",
+    "selector": [],
+    "value": "BT",
+    "fit": null,
+    "err": null,
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "A1",
+    "selector": [],
+    "value": "3.366685280",
+    "fit": "1",
+    "err": "0.000000021",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "E",
+    "selector": [],
+    "value": "0.0000191686",
+    "fit": "1",
+    "err": "0.0000000126",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "T0",
+    "selector": [],
+    "value": "50000.493842165",
+    "fit": "1",
+    "err": "0.000587522",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PB",
+    "selector": [],
+    "value": "5.741116873631",
+    "fit": "1",
+    "err": "0.000012940852",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "OM",
+    "selector": [],
+    "value": "1.622186160362",
+    "fit": "1",
+    "err": "0.036840710903",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "OMDOT",
+    "selector": [],
+    "value": "0.2972820",
+    "fit": "1",
+    "err": "0.0516265",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "PBDOT",
+    "selector": [],
+    "value": "7.4500787",
+    "fit": "1",
+    "err": "1.0929851",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "XDOT",
+    "selector": [],
+    "value": "0.071649",
+    "fit": "1",
+    "err": "0.000795",
+    "extra": []
+   },
+   {
+    "kind": "param",
+    "name": "EDOT",
+    "selector": [],
+    "value": "0.001745",
+    "fit": "1",
+    "err": "0.000434",
+    "extra": []
+   }
+  ],
+  "crlf": false,
+  "final_newline": true
+ }
+}

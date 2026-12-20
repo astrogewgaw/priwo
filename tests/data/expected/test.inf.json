@@ -1,0 +1,31 @@
+{
+ "file": "test.inf",
+ "format": "presto.inf",
+ "roundtrip": "bytes",
+ "values": {
+  "filename": "GBT_J1807-0847",
+  "telescope": "GBT",
+  "instrument": "VEGAS",
+  "object": "J1807-0847",
+  "ra": "18:07:37.9999",
+  "dec": "-08:47:43.7463",
+  "observer": "unset",
+  "mjdi": 59313,
+  "mjdf": 0.309837974340741,
+  "barycentered": false,
+  "nsamples": 131072,
+  "samptime": 0.00016384,
+  "emband": "Radio",
+  "beamdiam": 234000.0,
+  "dm": 112.3802,
+  "cfreq": 720.78125,
+  "bw": 200.0,
+  "nchannels": 256,
+  "chanwidth": 0.78125,
+  "analyst": "pkumar",
+  "onoffs": [],
+  "notes": "Project ID unset, Date: 2021-04-09T07:26:10.001.\n    4 polns were not summed.  Samples have 8 bits.\n",
+  "legacy_labels": false,
+  "crlf": false
+ }
+}
