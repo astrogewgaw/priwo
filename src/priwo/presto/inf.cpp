@@ -22,7 +22,6 @@ namespace {
 
 constexpr std::string_view kNotes = "Any additional notes:";
 constexpr std::string_view kEpochLabel = "Epoch of observation (MJD)";
-constexpr std::string_view kOnOffPrefix = "On/Off bin pair #";
 constexpr std::string_view kArtificial = "None (Artificial Data Set)";
 constexpr std::size_t kEqualsColumn = 40;
 

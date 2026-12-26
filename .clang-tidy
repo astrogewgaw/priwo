@@ -1,6 +1,7 @@
 ---
-# Google C++ Style Guide, enforced. See CLAUDE.md for the one deviation:
-# exceptions are allowed in src/priwo/bindings/ only.
+# Google C++ Style Guide, enforced. priwo.cpp's .clang-tidy has the same
+# checks; only the identifier naming differs, since its API is named like the
+# standard library. Exceptions are allowed in src/priwo/bindings/ only.
 #
 # Checks that contradict the guide are off: braces around one-line `if`
 # bodies are optional in Google style, and accessors may be named like
