@@ -2,12 +2,14 @@
 
 #include "priwo/gmrt/header.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,27 +18,17 @@
 
 #include "priwo/base/file.hpp"
 #include "priwo/base/text.hpp"
+#include "priwo/gmrt/fields.hpp"
 
 namespace priwo::gmrt {
 namespace {
 
-enum class Kind {
-  kString,
-  kInt,
-  kDouble,
-  kPol,
-  kDoubleList,
-  kBool,
-  kNullableDouble,
-  kStringList,
-  kMask
-};
-
-struct Spec {
-  std::string_view label;
-  std::string_view name;
-  Kind kind;
-};
+using internal::Convert;
+using internal::FormatLine;
+using internal::Kind;
+using internal::RequireKeys;
+using internal::Spec;
+using internal::TrimValue;
 
 constexpr auto kHeaderSpecs = std::to_array<Spec>({
     {"Site", "site", Kind::kString},
@@ -63,6 +55,7 @@ constexpr auto kHeaderSpecs = std::to_array<Spec>({
     {"Drift Rate", "driftrates", Kind::kDoubleList},
 });
 
+// In the order in which they are written.
 constexpr auto kAsciiSpecs = std::to_array<Spec>({
     {"Header file", "fname", Kind::kString},
     {"Beam ID", "beamid", Kind::kInt},
@@ -100,60 +93,6 @@ const Spec* Lookup(std::span<const Spec> specs, std::string_view label) {
     if (spec.label == label) return &spec;
   }
   return nullptr;
-}
-
-StatusOr<RecordValue> Convert(const Spec& spec, std::string_view value) {
-  switch (spec.kind) {
-    case Kind::kString:
-      return RecordValue(std::string(value));
-    case Kind::kInt: {
-      PRIWO_ASSIGN_OR_RETURN(const std::int64_t number,
-                             ParseInt(value, spec.label));
-      return RecordValue(number);
-    }
-    case Kind::kDouble: {
-      PRIWO_ASSIGN_OR_RETURN(const double number,
-                             ParseDouble(value, spec.label));
-      return RecordValue(number);
-    }
-    case Kind::kPol:
-      return RecordValue(std::int64_t{value == "Total I" ? 1 : 4});
-    case Kind::kDoubleList: {
-      std::vector<double> numbers;
-      std::size_t start = 0;
-      while (start <= value.size()) {
-        std::size_t comma = value.find(',', start);
-        if (comma == std::string_view::npos) comma = value.size();
-        PRIWO_ASSIGN_OR_RETURN(
-            const double number,
-            ParseDouble(value.substr(start, comma - start), spec.label));
-        numbers.push_back(number);
-        start = comma + 1;
-      }
-      return RecordValue(std::move(numbers));
-    }
-    case Kind::kBool:
-      return RecordValue(value == "ON");
-    case Kind::kNullableDouble: {
-      if (value == "NA") return RecordValue(std::monostate());
-      PRIWO_ASSIGN_OR_RETURN(const double number,
-                             ParseDouble(value, spec.label));
-      return RecordValue(number);
-    }
-    case Kind::kStringList: {
-      std::vector<std::string> items;
-      for (std::string_view item : SplitWhitespace(value)) {
-        items.emplace_back(item);
-      }
-      return RecordValue(std::move(items));
-    }
-    case Kind::kMask: {
-      PRIWO_ASSIGN_OR_RETURN(std::vector<bool> mask,
-                             internal::ParseMask(value));
-      return RecordValue(std::move(mask));
-    }
-  }
-  return InvalidArgumentError("UNKNOWN FIELD KIND. ABORT.");
 }
 
 // Finds the single " : " separator (a colon with whitespace on both sides).
@@ -203,45 +142,6 @@ StatusOr<std::vector<std::string_view>> SplitColons(std::string_view text) {
 }  // namespace
 
 namespace internal {
-
-StatusOr<std::vector<bool>> ParseMask(std::string_view text) {
-  // Room for one more base-16 digit without overflow.
-  constexpr std::uint64_t kMaxMaskBeforeDigit = 0x0FFFFFFFFFFFFFFFULL;
-  text = Trim(text);
-  int base = 10;
-  if (text.size() > 2 && text[0] == '0') {
-    const char prefix =
-        static_cast<char>(std::tolower(static_cast<unsigned char>(text[1])));
-    if (prefix == 'x') base = 16;
-    if (prefix == 'o') base = 8;
-    if (prefix == 'b') base = 2;
-    if (base != 10) text.remove_prefix(2);
-  }
-  std::uint64_t mask = 0;
-  if (text.empty()) {
-    return InvalidArgumentError("INVALID ANTENNA MASK. ABORT.");
-  }
-  for (char c : text) {
-    const int digit =
-        std::isdigit(static_cast<unsigned char>(c)) != 0
-            ? c - '0'
-            : std::tolower(static_cast<unsigned char>(c)) - 'a' + 10;
-    if (digit < 0 || digit >= base || mask > kMaxMaskBeforeDigit) {
-      return InvalidArgumentError("INVALID ANTENNA MASK \"" +
-                                  std::string(text) + "\". ABORT.");
-    }
-    mask = mask * static_cast<std::uint64_t>(base) +
-           static_cast<std::uint64_t>(digit);
-  }
-  // numpy.binary_repr: the binary digits, "0" for zero.
-  std::vector<bool> flags;
-  if (mask == 0) flags.push_back(false);
-  for (int bit = 63; bit >= 0; --bit) {
-    const bool set = ((mask >> static_cast<unsigned>(bit)) & 1U) != 0;
-    if (set || !flags.empty()) flags.push_back(set);
-  }
-  return flags;
-}
 
 Status AddBand(Record& header) {
   const auto* f0 = header.Get<double>("f0");
@@ -348,8 +248,9 @@ StatusOr<Record> ParseAsciiHeader(std::string_view text) {
     }
     const Spec* spec = Lookup(kAsciiSpecs, Trim(line.substr(0, equals)));
     if (spec == nullptr) continue;
-    PRIWO_ASSIGN_OR_RETURN(RecordValue value,
-                           Convert(*spec, Trim(line.substr(equals + 1))));
+    PRIWO_ASSIGN_OR_RETURN(
+        RecordValue value,
+        Convert(*spec, TrimValue(*spec, line.substr(equals + 1))));
     header.Set(spec->name, std::move(value));
   }
   PRIWO_RETURN_IF_ERROR(RequireFields(header, "GMRT AHDR"));
@@ -369,7 +270,11 @@ StatusOr<Record> ParseAsciiHeader(std::string_view text) {
     }
     header.Set(key, *value * 1e-6);
   }
+  // AddBand derives bw, but the file's own value need not be the same.
+  std::optional<double> bandwidth;
+  if (const auto* bw = header.Get<double>("bw")) bandwidth = *bw;
   PRIWO_RETURN_IF_ERROR(internal::AddBand(header));
+  if (bandwidth.has_value()) header.Set("bw", *bandwidth);
   PRIWO_RETURN_IF_ERROR(internal::AddDateTime(header));
   return header;
 }
@@ -389,9 +294,29 @@ Status WriteHeader(const std::filesystem::path& /*path*/,
   return UnimplementedError("WRITING GMRT HDR FILES IS NOT SUPPORTED. ABORT.");
 }
 
-Status WriteAsciiHeader(const std::filesystem::path& /*path*/,
-                        const Record& /*header*/) {
-  return UnimplementedError("WRITING GMRT AHDR FILES IS NOT SUPPORTED. ABORT.");
+bool IsAsciiKeyWritten(std::string_view key) {
+  return key == "fl" || key == "fh" ||
+         std::ranges::any_of(
+             kAsciiSpecs, [&](const Spec& spec) { return spec.name == key; });
+}
+
+StatusOr<std::string> FormatAsciiHeader(const Record& header) {
+  PRIWO_RETURN_IF_ERROR(RequireKeys(
+      header, {"f0", "df", "nf", "dt", "nbits", "istdate", "isttime"}));
+  std::string out;
+  for (const Spec& spec : kAsciiSpecs) {
+    if (header.Find(spec.name) == nullptr) continue;
+    PRIWO_ASSIGN_OR_RETURN(const std::string line,
+                           FormatLine(header, spec, /*dt_to_usec=*/1e6));
+    out += line;
+  }
+  return out;
+}
+
+Status WriteAsciiHeader(const std::filesystem::path& path,
+                        const Record& header) {
+  PRIWO_ASSIGN_OR_RETURN(const std::string text, FormatAsciiHeader(header));
+  return WriteWholeFile(path, text);
 }
 
 }  // namespace priwo::gmrt

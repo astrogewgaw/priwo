@@ -93,8 +93,9 @@ Args:
     path: Path to the header.
 
 Returns:
-    The header fields, with f0, df and fl/fh/bw in MHz, dt in seconds, and
-    the derived istdatetime.
+    The header fields, with f0, df and bw in MHz and dt in seconds, and the
+    derived fl and fh (the lowest and highest channel, in MHz) and
+    istdatetime. Text keeps its trailing spaces, if any.
 
 Raises:
     TypeError: If path is not a path.
@@ -102,14 +103,25 @@ Raises:
     OSError: If the file cannot be read.)");
   m.def(
       "writegmrtahdr",
-      [](nb::handle /*meta*/, const std::filesystem::path& path) {
-        ThrowIfError(gmrt::WriteAsciiHeader(path, Record()));
+      [](const nb::dict& meta, const std::filesystem::path& path) {
+        ThrowIfError(gmrt::WriteAsciiHeader(
+            path, DictToRecord(meta, &gmrt::IsAsciiKeyWritten)));
       },
       nb::arg("meta"), nb::arg("path"),
-      R"(Writes a GMRT ASCII header. Not supported yet.
+      R"(Writes a GMRT "key = value" ASCII header (*.ahdr).
+
+Args:
+    meta: The header fields, with the keys and units of readgmrtahdr. f0,
+        df, nf, dt, nbits, istdate and isttime are required; other fields
+        are left out of the file if they are missing. Channel 0 is the
+        highest if f0 equals fh or df is negative, else the lowest. Keys
+        that the format does not have are ignored.
+    path: Path to write to.
 
 Raises:
-    NotImplementedError: Always.)");
+    TypeError: If a value has the wrong type.
+    ValueError: If a required field is missing or a value cannot be written.
+    OSError: If the file cannot be written.)");
   m.def(
       "readgmrt",
       [](const std::filesystem::path& path) {
@@ -183,8 +195,11 @@ Args:
     path: Path to the header.
 
 Returns:
-    The header fields, the derived fl, fh, bw and istdatetime, and coords
-    (ra, dec, bmidx and bmsubidx of the beam).
+    The header fields, with f0, df and bw in MHz and dt in microseconds;
+    the derived fl and fh (the lowest and highest channel, in MHz) and
+    istdatetime; beams, a list with the ra, dec, bmidx and bmsubidx of
+    every beam; and coords, the last of these. Text keeps its trailing
+    spaces, if any.
 
 Raises:
     TypeError: If path is not a path.
@@ -192,14 +207,26 @@ Raises:
     OSError: If the file cannot be read.)");
   m.def(
       "writespotlighthdr",
-      [](nb::handle /*meta*/, const std::filesystem::path& path) {
-        ThrowIfError(spotlight::WriteHeader(path, Record()));
+      [](const nb::dict& meta, const std::filesystem::path& path) {
+        ThrowIfError(spotlight::WriteHeader(
+            path, DictToRecord(meta, &spotlight::IsWritten)));
       },
       nb::arg("meta"), nb::arg("path"),
-      R"(Writes a SPOTLIGHT header. Not supported yet.
+      R"(Writes a SPOTLIGHT beam header.
+
+Args:
+    meta: The header fields, with the keys and units of readspotlighthdr.
+        f0, df, nf, dt, nbits, nbeams, istdate and isttime are required;
+        other fields are left out of the file if they are missing. Channel 0
+        is the highest if f0 equals fh or df is negative, else the lowest.
+        Without beams, the single beam in coords is written. Keys that the
+        format does not have are ignored.
+    path: Path to write to.
 
 Raises:
-    NotImplementedError: Always.)");
+    TypeError: If a value has the wrong type.
+    ValueError: If a required field is missing or a value cannot be written.
+    OSError: If the file cannot be written.)");
 }
 
 }  // namespace priwo::bindings

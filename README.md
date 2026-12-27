@@ -43,8 +43,8 @@ pulsar data from the following data formats:
   `TEMPO2`, Princeton, Parkes and ITOA formats,
 - [**`TEMPO`**][tempo] binary timing residuals (`resid2.tmp`).
 
-It can also read raw data and headers from the [**GMRT**][gmrt], and beam
-headers from [**`SPOTLIGHT`**][spotlight].
+It can also read raw data and headers from the [**GMRT**][gmrt], write GMRT ASCII
+headers, and read and write beam headers from [**`SPOTLIGHT`**][spotlight].
 
 `priwo`'s API is deliberately _low-level_: each function in `priwo` deals with a
 single file format and takes/returns a Python dictionary, along with a NumPy

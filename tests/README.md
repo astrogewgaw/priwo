@@ -7,6 +7,8 @@ suites read them from here: from a checkout of this repository next to theirs
 CI checks out this directory.
 
 `resid2.tmp` was written by TEMPO, from `test.par` and `toas_parkes.tim`.
+`test_gmrt.ahdr` and `test_spotlight.ahdr` are headers of real
+observations.
 
 ## Expected values
 
@@ -40,6 +42,8 @@ How values are recorded:
   and the sum of each column. Every sum is taken in file order.
 - **Lines that are not values.** Comments, blank lines and commands in par and
   TOA files are recorded verbatim, with their line numbers.
+- **GMRT and SPOTLIGHT headers.** The whole record, derived keys included.
+  An antenna mask is a list of booleans and `NA` is null.
 - **Line endings.** `crlf` and `final_newline` record how a text file ends its
   lines.
 

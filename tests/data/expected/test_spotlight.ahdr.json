@@ -1,0 +1,192 @@
+{
+ "file": "test_spotlight.ahdr",
+ "format": "spotlight.hdr",
+ "roundtrip": "bytes",
+ "values": {
+  "fname": "/lustre_data/spotlight/data//51_072_20261225_024454/BeamData//J1101+5521_20261225_034008.raw.0.ahdr",
+  "beamid": 0,
+  "hostid": 0,
+  "hostname": "rggpu20",
+  "gtaccode": "51_072",
+  "observer": "Param",
+  "gtactitle": "LPT ",
+  "source": "J1101+5521",
+  "ra": 2.894951,
+  "dec": 0.963503,
+  "nf": 4096,
+  "bw": 200.0,
+  "f0": 500.0,
+  "df": 0.048828125,
+  "dt": 1310.72,
+  "maskX": [
+   true,
+   false,
+   false,
+   false,
+   false,
+   true,
+   false,
+   false,
+   false,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "antX": [
+   "C00",
+   "C01",
+   "C02",
+   "C03",
+   "C04",
+   "C05",
+   "C08",
+   "C09",
+   "C10",
+   "C11",
+   "C12",
+   "C13",
+   "C14",
+   "E02",
+   "S01",
+   "W01"
+  ],
+  "maskY": [
+   true,
+   false,
+   false,
+   false,
+   false,
+   true,
+   false,
+   false,
+   false,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true,
+   false,
+   true,
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "antY": [
+   "C00",
+   "C01",
+   "C02",
+   "C03",
+   "C04",
+   "C05",
+   "C08",
+   "C09",
+   "C10",
+   "C11",
+   "C12",
+   "C13",
+   "C14",
+   "E02",
+   "S01",
+   "W01"
+  ],
+  "beammode": "PC",
+  "npol": 1,
+  "nbits": 8,
+  "dm": 0.0,
+  "nbaselines": 0,
+  "nbeams": 640,
+  "nbeamsperhost": 10,
+  "istdate": "25/12/2026",
+  "isttime": "03:39:49.840335360",
+  "fh": 500.0,
+  "fl": 300.0244140625,
+  "coords": {
+   "ra": 2.891800642,
+   "dec": 0.960903585,
+   "bmidx": 9.0,
+   "bmsubidx": 0.0
+  },
+  "beams": [
+   {
+    "ra": 2.8949511051,
+    "dec": 0.9635030031,
+    "bmidx": 0.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8934020996,
+    "dec": 0.9674437046,
+    "bmidx": 1.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8999276161,
+    "dec": 0.9648002386,
+    "bmidx": 2.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8903813362,
+    "dec": 0.9663550258,
+    "bmidx": 3.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8917272091,
+    "dec": 0.9651978612,
+    "bmidx": 4.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8925976753,
+    "dec": 0.9641737938,
+    "bmidx": 5.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8934652805,
+    "dec": 0.9631493688,
+    "bmidx": 6.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.8947999477,
+    "dec": 0.9619902968,
+    "bmidx": 7.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.898001194,
+    "dec": 0.9602908492,
+    "bmidx": 8.0,
+    "bmsubidx": 0.0
+   },
+   {
+    "ra": 2.891800642,
+    "dec": 0.960903585,
+    "bmidx": 9.0,
+    "bmsubidx": 0.0
+   }
+  ],
+  "istdatetime": "25/12/2026 03:39:49.840335"
+ }
+}

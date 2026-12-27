@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -204,6 +205,16 @@ nb::dict RecordToDict(const Record& record) {
               nested[inner.c_str()] = number;
             }
             out[name] = nested;
+          } else if constexpr (std::is_same_v<T, std::vector<NumberMap>>) {
+            nb::list rows;
+            for (const NumberMap& row : item) {
+              nb::dict nested;
+              for (const auto& [inner, number] : row) {
+                nested[inner.c_str()] = number;
+              }
+              rows.append(nested);
+            }
+            out[name] = rows;
           } else if constexpr (std::is_same_v<T, std::vector<bool>>) {
             nb::list flags;
             for (bool flag : item) flags.append(flag);
@@ -213,6 +224,95 @@ nb::dict RecordToDict(const Record& record) {
           }
         },
         value);
+  }
+  return out;
+}
+
+namespace {
+
+// Turns NumPy scalars and arrays into Python numbers and lists.
+nb::object ToPlain(nb::handle value) {
+  if (nb::hasattr(value, "tolist")) return value.attr("tolist")();
+  return nb::borrow(value);
+}
+
+[[noreturn]] void ThrowWrongType(const std::string& key) {
+  ThrowTypeError("WRONG TYPE FOR KEY \"" + key + "\". ABORT.");
+}
+
+NumberMap ToNumberMap(const nb::dict& dict, const std::string& key) {
+  NumberMap out;
+  for (auto [inner, item] : dict) {
+    const nb::object number = ToPlain(item);
+    if (!nb::isinstance<nb::str>(inner) ||
+        !(nb::isinstance<nb::int_>(number) ||
+          nb::isinstance<nb::float_>(number))) {
+      ThrowWrongType(key);
+    }
+    out.emplace_back(nb::cast<std::string>(inner), nb::cast<double>(number));
+  }
+  return out;
+}
+
+RecordValue ToListValue(const nb::object& list, const std::string& key) {
+  std::vector<std::string> strings;
+  std::vector<bool> flags;
+  std::vector<double> numbers;
+  std::vector<NumberMap> maps;
+  std::size_t size = 0;
+  for (nb::handle element : list) {
+    const nb::object item = ToPlain(element);
+    ++size;
+    if (nb::isinstance<nb::str>(item)) {
+      strings.push_back(nb::cast<std::string>(item));
+    } else if (nb::isinstance<nb::bool_>(item)) {
+      flags.push_back(nb::cast<bool>(item));
+    } else if (nb::isinstance<nb::dict>(item)) {
+      maps.push_back(ToNumberMap(nb::borrow<nb::dict>(item), key));
+    } else if (nb::isinstance<nb::int_>(item) ||
+               nb::isinstance<nb::float_>(item)) {
+      numbers.push_back(nb::cast<double>(item));
+    } else {
+      ThrowWrongType(key);
+    }
+  }
+  // An empty list does not tell its type; only "beams" holds dicts.
+  if (size == 0 && key == "beams") return maps;
+  if (strings.size() == size) return strings;
+  if (flags.size() == size) return flags;
+  if (maps.size() == size) return maps;
+  if (numbers.size() == size) return numbers;
+  ThrowWrongType(key);
+}
+
+RecordValue ToRecordValue(const nb::object& value, const std::string& key) {
+  if (value.is_none()) return std::monostate();
+  // A bool is an int in Python, so it comes first.
+  if (nb::isinstance<nb::bool_>(value)) return nb::cast<bool>(value);
+  if (nb::isinstance<nb::int_>(value)) {
+    std::int64_t integer = 0;
+    if (!nb::try_cast(value, integer)) ThrowWrongType(key);
+    return integer;
+  }
+  if (nb::isinstance<nb::float_>(value)) return nb::cast<double>(value);
+  if (nb::isinstance<nb::str>(value)) return nb::cast<std::string>(value);
+  if (nb::isinstance<nb::dict>(value)) {
+    return ToNumberMap(nb::borrow<nb::dict>(value), key);
+  }
+  if (nb::isinstance<nb::list>(value) || nb::isinstance<nb::tuple>(value)) {
+    return ToListValue(value, key);
+  }
+  ThrowWrongType(key);
+}
+
+}  // namespace
+
+Record DictToRecord(const nb::dict& meta, bool (*wanted)(std::string_view)) {
+  Record out;
+  for (auto [name, value] : meta) {
+    if (!nb::isinstance<nb::str>(name)) continue;
+    const auto key = nb::cast<std::string>(name);
+    if (wanted(key)) out.Set(key, ToRecordValue(ToPlain(value), key));
   }
   return out;
 }

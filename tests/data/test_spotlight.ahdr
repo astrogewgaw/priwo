@@ -1,0 +1,40 @@
+Header file                = /lustre_data/spotlight/data//51_072_20261225_024454/BeamData//J1101+5521_20261225_034008.raw.0.ahdr
+Beam ID                    = 0
+Host ID                    = 0
+Host name                  = rggpu20
+GTAC code                  = 51_072
+Observer                   = Param
+GTAC title                 = LPT 
+Source                     = J1101+5521
+Source RA (Rad)            = 2.894951
+Source DEC (Rad)           = 0.963503
+Channels                   = 4096
+Bandwidth (MHz)            = 200.000000
+Frequency Ch. 0  (Hz)      = 500000000.000000
+Channel width (Hz)         = -48828.125000
+Sampling time  (uSec)      = 1310.72
+Antenna mask pol1          = 0x1087fbf
+Antennas pol1              = C00 C01 C02 C03 C04 C05 C08 C09 C10 C11 C12 C13 C14 E02 S01 W01 
+Antenna mask pol2          = 0x1087fbf
+Antennas pol2              = C00 C01 C02 C03 C04 C05 C08 C09 C10 C11 C12 C13 C14 E02 S01 W01 
+Beam mode                  = PC
+No. of stokes              = 1
+Num bits/sample            = 8
+De-Disperion DM            = 0.000000
+## -------------------------------------------------------
+No. of PC Baselines        = 0
+Total No. of Beams         = 640 
+Total No. of Beams/host    = 10
+## -         RA             DEC   BM-Idx   BM-SubIdx
+   2.8949511051    0.9635030031        0           0
+   2.8934020996    0.9674437046        1           0
+   2.8999276161    0.9648002386        2           0
+   2.8903813362    0.9663550258        3           0
+   2.8917272091    0.9651978612        4           0
+   2.8925976753    0.9641737938        5           0
+   2.8934652805    0.9631493688        6           0
+   2.8947999477    0.9619902968        7           0
+   2.8980011940    0.9602908492        8           0
+   2.8918006420    0.9609035850        9           0
+Date                       = 25/12/2026
+IST Time                   = 03:39:49.840335360

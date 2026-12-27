@@ -22,7 +22,7 @@ using NumberMap = std::vector<std::pair<std::string, double>>;
 using RecordValue =
     std::variant<std::monostate, bool, std::int64_t, double, std::string,
                  std::vector<std::string>, std::vector<bool>,
-                 std::vector<double>, NumberMap>;
+                 std::vector<double>, NumberMap, std::vector<NumberMap>>;
 
 class Record {
  public:
