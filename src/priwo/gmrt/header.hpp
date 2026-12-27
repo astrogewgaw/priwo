@@ -8,6 +8,7 @@
 #define PRIWO_GMRT_HEADER_HPP_
 
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "priwo/base/record.hpp"
@@ -21,17 +22,20 @@ StatusOr<Record> ParseAsciiHeader(std::string_view text);
 StatusOr<Record> ReadHeader(const std::filesystem::path& path);
 StatusOr<Record> ReadAsciiHeader(const std::filesystem::path& path);
 
-// Writing GMRT headers is not supported yet.
+// Writing the "key : value" header is not supported yet.
 Status WriteHeader(const std::filesystem::path& path, const Record& header);
+
+// Whether `key` affects what `FormatAsciiHeader` writes.
+bool IsAsciiKeyWritten(std::string_view key);
+
+// Formats an ASCII header. Fields that are absent are left out, except those
+// that `ParseAsciiHeader` requires.
+StatusOr<std::string> FormatAsciiHeader(const Record& header);
 Status WriteAsciiHeader(const std::filesystem::path& path,
                         const Record& header);
 
 // Shared with the SPOTLIGHT header, which uses the same layout.
 namespace internal {
-
-// Parses an antenna mask ("0x...", "0o...", "0b..." or decimal) into one
-// flag per binary digit, most significant first.
-StatusOr<std::vector<bool>> ParseMask(std::string_view text);
 
 // Adds fl, fh and bw from f0, df and nf, and makes df positive.
 Status AddBand(Record& header);

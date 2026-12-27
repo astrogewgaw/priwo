@@ -17,6 +17,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,6 +48,12 @@ InputArray ToTypedArray(nanobind::handle data, const char* dtype,
 
 // Converts a Record to a dict, keeping its order.
 nanobind::dict RecordToDict(const Record& record);
+
+// Converts the entries of `meta` whose key satisfies `wanted` to a Record.
+// NumPy scalars and arrays are treated as Python numbers and lists. Raises
+// TypeError, naming the key, for a value that no Record can hold.
+Record DictToRecord(const nanobind::dict& meta,
+                    bool (*wanted)(std::string_view));
 
 // Raises the Python exception that matches `status`, if it is not OK.
 void ThrowIfError(const Status& status);

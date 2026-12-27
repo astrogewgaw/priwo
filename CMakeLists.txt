@@ -31,6 +31,7 @@ add_library(
   ${PRIWO_DIR}/base/status.cpp
   ${PRIWO_DIR}/base/text.cpp
   ${PRIWO_DIR}/bits/bits.cpp
+  ${PRIWO_DIR}/gmrt/fields.cpp
   ${PRIWO_DIR}/gmrt/header.cpp
   ${PRIWO_DIR}/gmrt/raw.cpp
   ${PRIWO_DIR}/presto/bestprof.cpp
