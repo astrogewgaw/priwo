@@ -19,6 +19,8 @@ import numpy as np
 import pytest
 
 import priwo
+from priwo.gmrt import readgmrtahdr, writegmrtahdr
+from priwo.spotlight import readspotlighthdr, writespotlighthdr
 from priwo.timing import (
     readpar,
     readpolycos,
@@ -41,6 +43,8 @@ def fmt(name: str) -> str:
     suffix = Path(name).suffix
     if suffix == ".tim":
         return "timing.toas" if name.startswith("toas_") else "sigproc.tim"
+    if suffix == ".ahdr":
+        return "gmrt.ahdr" if "gmrt" in name else "spotlight.hdr"
     return {
         ".fil": "sigproc.fil",
         ".inf": "presto.inf",
@@ -267,6 +271,8 @@ def residuals(path: Path) -> dict:
 
 
 DESCRIBE = {
+    "gmrt.ahdr": readgmrtahdr,
+    "spotlight.hdr": readspotlighthdr,
     "sigproc.fil": sigproc,
     "sigproc.tim": sigproc,
     "presto.inf": inf,
@@ -320,6 +326,10 @@ def rewrite(path: Path, out: Path) -> None:
         writepolycos(readpolycos(path), out)
     elif kind == "timing.residuals":
         writeresiduals(readresiduals(path), out)
+    elif kind == "gmrt.ahdr":
+        writegmrtahdr(readgmrtahdr(path), out)
+    elif kind == "spotlight.hdr":
+        writespotlighthdr(readspotlighthdr(path), out)
 
 
 def same(a, b, where="") -> None:
