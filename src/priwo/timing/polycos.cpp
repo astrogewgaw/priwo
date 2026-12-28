@@ -26,16 +26,6 @@ Status Invalid(std::string_view line, std::string_view why) {
                               "\": " + std::string(why) + ". ABORT.");
 }
 
-std::string Right(std::string_view text, std::size_t width) {
-  if (text.size() >= width) return std::string(text);
-  return std::string(width - text.size(), ' ') + std::string(text);
-}
-
-std::string Left(std::string_view text, std::size_t width) {
-  if (text.size() >= width) return std::string(text);
-  return std::string(text) + std::string(width - text.size(), ' ');
-}
-
 // C's "%.16E".
 std::string Coefficient(double value) {
   return Right(StrFormat("%.16E", value), 25);
@@ -114,13 +104,6 @@ StatusOr<std::size_t> ParseBlock(const std::vector<std::string_view>& lines,
   return used;
 }
 
-// The shortest text that reads back as `value`, like Rust's Display.
-std::string Shortest(double value) {
-  std::string text = FormatShortest(value);
-  if (text.find_first_of(".eEn") == std::string::npos) text += "";
-  return text;
-}
-
 StatusOr<std::vector<std::string>> FormatBlock(const Polyco& block) {
   if (!block.raw.empty()) {
     std::vector<std::string_view> views(block.raw.begin(), block.raw.end());
@@ -133,8 +116,7 @@ StatusOr<std::vector<std::string>> FormatBlock(const Polyco& block) {
   if (block.coeffs.empty()) {
     return InvalidArgumentError("A POLYCO BLOCK NEEDS COEFFICIENTS. ABORT.");
   }
-  if (!(block.tmid.frac >= 0.0 && block.tmid.frac < 1.0) ||
-      !(block.refphz.frac >= 0.0 && block.refphz.frac < 1.0)) {
+  if (!IsFraction(block.tmid.frac) || !IsFraction(block.refphz.frac)) {
     return InvalidArgumentError("POLYCO FRACTIONS MUST BE IN [0, 1). ABORT.");
   }
   for (const std::string* text :
@@ -143,6 +125,11 @@ StatusOr<std::vector<std::string>> FormatBlock(const Polyco& block) {
       return InvalidArgumentError(
           "POLYCO TEXT FIELDS MUST BE NON-EMPTY WITHOUT SPACES. ABORT.");
     }
+  }
+  // The site follows the frequency, and needs a space before it.
+  if (block.obs.size() > 4) {
+    return InvalidArgumentError("POLYCO SITE \"" + block.obs +
+                                "\" IS WIDER THAN 4 COLUMNS. ABORT.");
   }
   std::string first =
       Left(block.psr, 10) + Right(block.date, 10) + Right(block.utc, 11) +
@@ -156,8 +143,8 @@ StatusOr<std::vector<std::string>> FormatBlock(const Polyco& block) {
                        StrFormat("%5" PRId64 "%5zu%15.3f", block.dataspan,
                                  block.coeffs.size(), block.obsfreq);
   if (block.binphz) {
-    second += Right(Shortest(*block.binphz), 10);
-    if (block.binfreq) second += " " + Shortest(*block.binfreq);
+    second += Right(FormatShortest(*block.binphz), 10);
+    if (block.binfreq) second += " " + FormatShortest(*block.binfreq);
   }
   std::vector<std::string> out = {first, Left(second, 79)};
   for (std::size_t i = 0; i < block.coeffs.size(); i += kCoeffsPerLine) {

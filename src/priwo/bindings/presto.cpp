@@ -5,7 +5,6 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/filesystem.h>
-#include <nanobind/stl/string.h>
 
 #include <algorithm>
 #include <array>
@@ -241,11 +240,6 @@ void WritePfd(const nb::dict& meta, const std::filesystem::path& path) {
 
 // --- bestprof ---------------------------------------------------------------
 
-nb::object OrNone(const std::optional<double>& value) {
-  if (!value.has_value()) return nb::none();
-  return nb::float_(*value);
-}
-
 void PutEpoch(nb::dict& meta, const char* key, const std::optional<Mjd>& mjd) {
   const std::string name(key);
   if (!mjd.has_value()) {
@@ -314,11 +308,6 @@ nb::tuple ReadBpf(const std::filesystem::path& path) {
 
 bool IsMissing(const nb::dict& meta, const char* key) {
   return !meta.contains(key) || meta[key].is_none();
-}
-
-std::optional<double> OptionalDouble(const nb::dict& meta, const char* key) {
-  if (IsMissing(meta, key)) return std::nullopt;
-  return RequireDouble(meta, key);
 }
 
 std::optional<Mjd> OptionalEpoch(const nb::dict& meta, const char* key) {
@@ -512,7 +501,8 @@ nb::tuple ReadSeries(const std::filesystem::path& path,
       ValueOrThrow(presto::PlanSeriesRead(inf, kind, file.Remaining()));
   const DType dtype = presto::SeriesDType(kind);
   OwnedBuffer buffer(count * ItemSize(dtype));
-  ThrowIfError(presto::ReadSeriesData(file, kind, buffer.bytes()));
+  ReadWithoutGil(
+      [&] { return presto::ReadSeriesData(file, kind, buffer.bytes()); });
   OutputArray data = std::move(buffer).Release(dtype, {count}, {1});
   return nb::make_tuple(InfToDict(inf), data);
 }
@@ -561,8 +551,8 @@ Args:
 
 Raises:
     TypeError: If path is not a path, or a value has the wrong type.
-    ValueError: If a key is missing or not valid for this band, or the
-        on/off pairs are inconsistent.
+    ValueError: If a key is missing or not valid for this band, or mjdf is
+        not in [0, 1).
     OSError: If the file cannot be written.)");
   m.def(
       "readdat",
@@ -665,7 +655,8 @@ Returns:
 
 Raises:
     TypeError: If path is not a path.
-    ValueError: If the file is invalid, or has an unknown key.
+    ValueError: If the file is invalid, a known value does not parse, or
+        the profile does not have "Profile Bins" values.
     OSError: If the file cannot be read.)");
   m.def("writebpf", &WriteBpf, nb::arg("meta"), nb::arg("data"),
         nb::arg("path"),
@@ -675,7 +666,9 @@ formatting.
 Header entries in meta["header"] are written as they were, except those
 whose typed value changed, which are reformatted with PRESTO's formats.
 Without a header, every entry is formatted: values that are None or
-missing are written as "N/A", and dm only when present. The file is
+missing are written as "N/A", and dm only when present. Epochs are written
+from tepochi and tepochf (bepochi and bepochf) when both are there: to change
+an epoch, change those, as tepoch is then ignored. The file is
 written atomically: on any error, nothing is left at path.
 
 Args:
@@ -685,8 +678,9 @@ Args:
 
 Raises:
     TypeError: If path is not a path, or a value has the wrong type.
-    ValueError: If a required key is missing, or a header entry is
-        invalid.
+    ValueError: If a required key is missing, a header entry is invalid,
+        data does not have nbins values, or an epoch's fraction is not in
+        [0, 1).
     OSError: If the file cannot be written.)");
   m.def("readpfd", &ReadPfd, nb::arg("path"),
         R"(Reads a PRESTO folded data (.pfd) file, as written by prepfold.

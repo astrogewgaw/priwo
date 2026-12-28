@@ -6,7 +6,6 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/optional.h>
-#include <nanobind/stl/string.h>
 
 #include <algorithm>
 #include <array>
@@ -47,24 +46,6 @@ OutputArray NewDoubleArray(const std::vector<double>& values) {
                 values.size() * sizeof(double));
   }
   return std::move(buffer).Release(DType::kFloat64, {values.size()}, {1});
-}
-
-nb::object OrNone(const std::optional<double>& value) {
-  if (!value.has_value()) return nb::none();
-  return nb::float_(*value);
-}
-
-std::optional<double> OptionalDouble(const nb::dict& meta, const char* key) {
-  if (!meta.contains(key) || meta[key].is_none()) return std::nullopt;
-  return RequireDouble(meta, key);
-}
-
-bool AllDigits(const std::string& text) {
-  if (text.empty()) return false;
-  for (char c : text) {
-    if (c < '0' || c > '9') return false;
-  }
-  return true;
 }
 
 // --- polycos -----------------------------------------------------------------
@@ -219,8 +200,7 @@ nb::list ReadToas(const std::filesystem::path& path) {
       for (const auto& [key, value] : toa.flags) flags[key.c_str()] = value;
       item["flags"] = flags;
       item["decimals"] = toa.decimals;
-      item["raw"] =
-          toa.raw ? nb::object(nb::str(toa.raw->c_str())) : nb::none();
+      item["raw"] = toa.raw ? nb::cast(*toa.raw) : nb::none();
     } else {
       item["text"] = line.text;
     }
@@ -417,7 +397,7 @@ void WriteResiduals(const nb::dict& res, const std::filesystem::path& path) {
 
 nb::object ParValueToPython(const timing::ParValue& value) {
   if (const auto* text = std::get_if<std::string>(&value)) {
-    return nb::str(text->c_str());
+    return nb::cast(*text);
   }
   if (const auto* integer = std::get_if<std::int64_t>(&value)) {
     return nb::int_(*integer);
@@ -432,7 +412,7 @@ nb::object FitToPython(const std::optional<std::string>& fit) {
   if (!fit) return nb::none();
   const StatusOr<std::int64_t> flag = ParseInt(*fit, "fit");
   if (flag.ok()) return nb::int_(*flag);
-  return nb::str(fit->c_str());
+  return nb::cast(*fit);
 }
 
 // The typed uncertainty: a float, or the text if it is not one.
@@ -440,7 +420,7 @@ nb::object ErrorToPython(const std::optional<std::string>& error) {
   if (!error) return nb::none();
   const StatusOr<double> value = ParseDouble(*error, "uncertainty");
   if (value.ok()) return nb::float_(*value);
-  return nb::str(error->c_str());
+  return nb::cast(*error);
 }
 
 nb::list StringList(const std::vector<std::string>& items) {
@@ -451,7 +431,7 @@ nb::list StringList(const std::vector<std::string>& items) {
 
 nb::object OptionalString(const std::optional<std::string>& text) {
   if (!text) return nb::none();
-  return nb::str(text->c_str());
+  return nb::cast(*text);
 }
 
 nb::dict ReadPar(const std::filesystem::path& path) {
@@ -800,7 +780,9 @@ Raises:
 
 A block whose values match its raw lines is written as it was; any other
 block is written in TEMPO's layout, with TMID and the reference phase from
-their integer parts and fractions when present. The line style comes from
+their integer parts and fractions when present: to change an epoch, change
+those (tmidi, tmidf), as tmid is then ignored. Blank lines between blocks are
+not kept. The line style comes from
 the first block. The file is written atomically: on any error, nothing is
 left at path.
 
@@ -843,7 +825,8 @@ Raises:
 
 A TOA whose fields match its raw text is written as it was; any other TOA
 is formatted afresh, and an error is raised rather than shifting columns
-if a field does not fit. Other lines are written verbatim. The file is
+if a field does not fit. When fmt changes a TOA's format, the fields that the
+new format does not have (flags, dm, phase) are left out. Other lines are written verbatim. The file is
 written atomically: on any error, nothing is left at path.
 
 Args:

@@ -93,6 +93,9 @@ Status WriteSeries(const std::filesystem::path& path, const Inf& inf,
   PRIWO_ASSIGN_OR_RETURN(AtomicOutputFile inf_file,
                          AtomicOutputFile::Create(InfPathFor(path)));
   PRIWO_RETURN_IF_ERROR(inf_file.Write(text));
+  // Close both before either is replaced, so that a full disk changes neither.
+  PRIWO_RETURN_IF_ERROR(file.Close());
+  PRIWO_RETURN_IF_ERROR(inf_file.Close());
   PRIWO_RETURN_IF_ERROR(file.Commit());
   return inf_file.Commit();
 }

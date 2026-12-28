@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -117,8 +118,13 @@ StatusOr<PayloadLayout> PlanFilterbank(const Header& header,
   PRIWO_ASSIGN_OR_RETURN(layout.nbits, GetNbits(header));
   PRIWO_ASSIGN_OR_RETURN(layout.nchans, GetCount(header, "nchans", {}));
   PRIWO_ASSIGN_OR_RETURN(layout.nifs, GetCount(header, "nifs", 1));
-  const auto bits_per_sample = static_cast<std::uint64_t>(
-      layout.nchans * layout.nifs * static_cast<std::size_t>(layout.nbits));
+  const auto nbits = static_cast<std::uint64_t>(layout.nbits);
+  if (layout.nchans >
+      std::numeric_limits<std::uint64_t>::max() / nbits / layout.nifs) {
+    return InvalidArgumentError(
+        "NCHANS x NIFS TOO LARGE IN SIGPROC HDR. ABORT.");
+  }
+  const std::uint64_t bits_per_sample = nbits * layout.nchans * layout.nifs;
   if (payload_bytes * 8 % bits_per_sample != 0) {
     return DataLossError("TRUNCATED FILTERBANK DATA. ABORT.");
   }
@@ -152,11 +158,13 @@ Status ReadPayload(InputFile& file, const Header& header,
       bits::PackedSize(layout.NumElements(), layout.nbits));
   PRIWO_RETURN_IF_ERROR(
       file.ReadExact(packed.data(), packed.size(), "SIGPROC DATA"));
+  // Not in parallel: libgomp's threads do not survive a fork, so a read in a
+  // multiprocessing worker would hang.
   return bits::Unpack(
       packed,
       std::span<std::uint8_t>(reinterpret_cast<std::uint8_t*>(out.data()),
                               out.size()),
-      layout.nbits, bits::BitOrder::kLittle, /*parallel=*/true);
+      layout.nbits, bits::BitOrder::kLittle, /*parallel=*/false);
 }
 
 Status WriteFilterbank(const std::filesystem::path& path, const Header& header,

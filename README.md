@@ -12,7 +12,6 @@
 ![Python versions][pyversions-badge]
 
 ![Tests][tests-badge]
-[![Documentation Status][docs-badge]][docs]
 [![Interrogate][interrogate-badge]][interrogate]
 
 ![Stars][stars-badge]
@@ -50,7 +49,10 @@ headers, and read and write beam headers from [**`SPOTLIGHT`**][spotlight].
 single file format and takes/returns a Python dictionary, along with a NumPy
 array for formats that hold data. This allows users to design arbitrary
 high-level APIs on top of `priwo`'s functionality. Reading a file and writing it
-back gives a byte-identical file. That includes big-endian data, the
+back gives a byte-identical file, if it was written by the format's own tools.
+(Mixed line endings, blank lines between polycos, empty or differently padded
+values in `*.inf` files, and unknown lines in GMRT and SPOTLIGHT headers are not
+kept.) That includes big-endian data, the
 uninitialised padding in `*.pfd` files, the exact digits of every value in text
 formats (MJDs are split into a day and a fraction, so they keep sub-nanosecond
 precision), comments and commands in `*.par` and `*.tim` files, and Windows line
@@ -136,7 +138,6 @@ just fmt       # Format the C++ and Python code in place.
 [tempo2]: https://bitbucket.org/psrsoft/tempo2
 [nanobind]: https://github.com/wjakob/nanobind
 [priwo]: https://github.com/astrogewgaw/priwo
-[docs]: https://priwo.readthedocs.io/en/latest
 [presto]: https://github.com/scottransom/presto
 [your]: https://github.com/thepetabyteproject/your
 [issues]: https://github.com/astrogewgaw/priwo/issues
@@ -154,7 +155,6 @@ just fmt       # Format the C++ and Python code in place.
 [issues-badge]: https://img.shields.io/github/issues/astrogewgaw/priwo?style=for-the-badge
 [license-badge]: https://img.shields.io/github/license/astrogewgaw/priwo?style=for-the-badge
 [ruff-badge]: https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=for-the-badge
-[docs-badge]: https://readthedocs.org/projects/priwo/badge/?version=latest&style=for-the-badge
 [interrogate-badge]: https://raw.githubusercontent.com/astrogewgaw/priwo/main/assets/interrogate.svg
 [gitmoji-badge]: https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg?style=for-the-badge
 [tests-badge]: https://img.shields.io/github/actions/workflow/status/astrogewgaw/priwo/test.yml?branch=main&style=for-the-badge

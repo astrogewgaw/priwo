@@ -46,7 +46,6 @@ class InputFile {
   std::uint64_t Remaining() const { return size_ - position_; }
   std::uint64_t position() const { return position_; }
   std::uint64_t size() const { return size_; }
-  const std::filesystem::path& path() const { return path_; }
 
  private:
   InputFile(internal::FilePtr file, std::filesystem::path path,
@@ -60,8 +59,11 @@ class InputFile {
 };
 
 // A file written to a temporary path next to the target and renamed over the
-// target by `Commit()`. If it is destroyed without a successful `Commit()`,
-// the temporary file is removed and the target is left untouched.
+// target by `Commit()`. If the target is a symlink, the file it points to is
+// replaced, not the link. If it is destroyed without a successful `Commit()`,
+// the temporary file is removed and the target is left untouched. An existing
+// target must be writable, and keeps its mode. A device or a pipe is written
+// directly, without a temporary file.
 class AtomicOutputFile {
  public:
   static StatusOr<AtomicOutputFile> Create(const std::filesystem::path& path);
@@ -74,6 +76,8 @@ class AtomicOutputFile {
   Status Write(std::string_view data) {
     return Write(data.data(), data.size());
   }
+  // Ends the writing, and reports any error in it, before `Commit()`.
+  Status Close();
   Status Commit();
 
  private:

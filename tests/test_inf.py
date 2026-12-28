@@ -1,6 +1,7 @@
 """Tests for priwo.presto.readinf/writeinf."""
 
 import filecmp
+import locale
 
 import pytest
 
@@ -74,3 +75,46 @@ def test_unknown_label(datadir, tmp_path):
     )
     with pytest.raises(ValueError, match="UNKNOWN KEY"):
         readinf(tmp_path / "x.inf")
+
+
+@pytest.mark.parametrize("frac", [1.25, -0.25])
+def test_bad_epoch_fraction_rejected(datadir, tmp_path, frac):
+    meta = readinf(datadir / "test.inf")
+    with pytest.raises(ValueError, match="mjdf"):
+        writeinf({**meta, "mjdf": frac}, tmp_path / "x.inf")
+
+
+def test_epoch_carries_into_the_day(datadir, tmp_path):
+    meta = {**readinf(datadir / "test.inf"), "mjdi": 55000}
+    writeinf({**meta, "mjdf": 1 - 2**-53}, tmp_path / "x.inf")
+    back = readinf(tmp_path / "x.inf")
+    assert (back["mjdi"], back["mjdf"]) == (55001, 0.0)
+
+
+def test_latin1_text_kept(datadir, tmp_path):
+    text = (datadir / "test.inf").read_bytes()
+    text = text.replace(
+        b"Any additional notes:\n    ", b"Any additional notes:\n    Jos\xe9 "
+    )
+    (tmp_path / "in.inf").write_bytes(text)
+    meta = readinf(tmp_path / "in.inf")
+    assert meta["notes"].startswith("Jos\udce9 ")
+    writeinf(meta, tmp_path / "out.inf")
+    assert (tmp_path / "out.inf").read_bytes() == text
+
+
+def test_comma_decimal_locale(datadir, tmp_path):
+    old = locale.setlocale(locale.LC_NUMERIC)
+    for name in ("de_DE.UTF-8", "de_DE", "German_Germany.1252"):
+        try:
+            locale.setlocale(locale.LC_NUMERIC, name)
+            break
+        except locale.Error:
+            continue
+    else:
+        pytest.skip("no locale with a decimal comma")
+    try:
+        writeinf(readinf(datadir / "test.inf"), tmp_path / "x.inf")
+    finally:
+        locale.setlocale(locale.LC_NUMERIC, old)
+    assert filecmp.cmp(datadir / "test.inf", tmp_path / "x.inf", False)

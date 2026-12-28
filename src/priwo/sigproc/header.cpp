@@ -216,10 +216,6 @@ StatusOr<Header> ReadHeader(InputFile& file) {
       return InvalidArgumentError("INVALID KEY \"" + key +
                                   "\" IN SIGPROC HDR. ABORT.");
     }
-    if (!type.has_value()) {
-      return InvalidArgumentError("INVALID KEY \"" + key +
-                                  "\" IN SIGPROC HDR. ABORT.");
-    }
     Field field{std::move(key), 0};
     switch (*type) {
       case FieldType::kInt32: {

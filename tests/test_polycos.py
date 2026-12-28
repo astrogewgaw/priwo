@@ -46,3 +46,9 @@ def test_blank_lines_tolerated(datadir, tmp_path):
     text = (datadir / "test.polycos").read_text()
     (tmp_path / "x.polycos").write_text("\n" + text + "\n\n")
     assert len(readpolycos(tmp_path / "x.polycos")) == 72
+
+
+def test_long_site_rejected(datadir, tmp_path):
+    meta, coeffs = readpolycos(datadir / "test.polycos")[0]
+    with pytest.raises(ValueError, match="SITE"):
+        writepolycos([({**meta, "obs": "arecibo"}, coeffs)], tmp_path / "x")

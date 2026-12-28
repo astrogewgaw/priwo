@@ -6,7 +6,6 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/filesystem.h>
-#include <nanobind/stl/string.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -36,7 +35,7 @@ nb::tuple ReadGmrtRaw(const std::filesystem::path& path,
   const gmrt::RawLayout layout =
       ValueOrThrow(gmrt::PlanRaw(header, file.Remaining()));
   OwnedBuffer buffer(layout.NumBytes());
-  ThrowIfError(gmrt::ReadRaw(file, layout, buffer.bytes()));
+  ReadWithoutGil([&] { return gmrt::ReadRaw(file, layout, buffer.bytes()); });
   // Time-major in the file; return a (nchans, nsamples) view.
   OutputArray data =
       std::move(buffer).Release(layout.dtype, {layout.nchans, layout.nsamples},
@@ -45,8 +44,9 @@ nb::tuple ReadGmrtRaw(const std::filesystem::path& path,
 }
 
 void WriteGmrtRaw(nb::handle /*meta*/, nb::handle /*data*/,
-                  const std::filesystem::path& path, gmrt::HeaderKind kind) {
-  ThrowIfError(gmrt::WriteRaw(path, Record(), ArrayView(), kind));
+                  const std::filesystem::path& /*path*/) {
+  ThrowIfError(
+      UnimplementedError("WRITING GMRT RAW DATA IS NOT SUPPORTED. ABORT."));
 }
 
 }  // namespace
@@ -65,7 +65,10 @@ Args:
 
 Returns:
     The header fields, with ra/dec as "XhYmZs"/"XdYmZs" strings and the
-    derived fl, fh, bw and istdatetime.
+    derived fl, fh, bw and istdatetime. f0, df, fl, fh and bw are in MHz.
+    dt is in microseconds, unlike readgmrtahdr, which gives seconds. isttime
+    holds the header's "UTC" field as it is, so istdatetime is in the time
+    zone of that field.
 
 Raises:
     TypeError: If path is not a path.
@@ -73,8 +76,9 @@ Raises:
     OSError: If the file cannot be read.)");
   m.def(
       "writegmrthdr",
-      [](nb::handle /*meta*/, const std::filesystem::path& path) {
-        ThrowIfError(gmrt::WriteHeader(path, Record()));
+      [](nb::handle /*meta*/, const std::filesystem::path& /*path*/) {
+        ThrowIfError(UnimplementedError(
+            "WRITING GMRT HDR FILES IS NOT SUPPORTED. ABORT."));
       },
       nb::arg("meta"), nb::arg("path"),
       R"(Writes a GMRT raw-data header. Not supported yet.
@@ -115,7 +119,8 @@ Args:
         df, nf, dt, nbits, istdate and isttime are required; other fields
         are left out of the file if they are missing. Channel 0 is the
         highest if f0 equals fh or df is negative, else the lowest. Keys
-        that the format does not have are ignored.
+        that the format does not have are ignored, and readgmrtahdr skips
+        lines that it does not know, so those are lost on a round trip.
     path: Path to write to.
 
 Raises:
@@ -160,23 +165,15 @@ Raises:
     ValueError: If the header is invalid, nbits is not 8, 16, 32 or 64,
         or the data is truncated.
     OSError: If a file cannot be read.)");
-  m.def(
-      "writegmrt",
-      [](nb::handle meta, nb::handle data, const std::filesystem::path& path) {
-        WriteGmrtRaw(meta, data, path, gmrt::HeaderKind::kHdr);
-      },
-      nb::arg("meta"), nb::arg("data"), nb::arg("path"),
-      R"(Writes GMRT raw data and its header. Not supported yet.
+  m.def("writegmrt", &WriteGmrtRaw, nb::arg("meta"), nb::arg("data"),
+        nb::arg("path"),
+        R"(Writes GMRT raw data and its header. Not supported yet.
 
 Raises:
     NotImplementedError: Always.)");
-  m.def(
-      "writegmrt2",
-      [](nb::handle meta, nb::handle data, const std::filesystem::path& path) {
-        WriteGmrtRaw(meta, data, path, gmrt::HeaderKind::kAhdr);
-      },
-      nb::arg("meta"), nb::arg("data"), nb::arg("path"),
-      R"(Writes GMRT raw data and its ASCII header. Not supported yet.
+  m.def("writegmrt2", &WriteGmrtRaw, nb::arg("meta"), nb::arg("data"),
+        nb::arg("path"),
+        R"(Writes GMRT raw data and its ASCII header. Not supported yet.
 
 Raises:
     NotImplementedError: Always.)");

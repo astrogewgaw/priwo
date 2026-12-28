@@ -106,6 +106,12 @@ std::size_t FindColonSeparator(std::string_view line) {
       found = i;
     }
   }
+  // "key :", without a value.
+  if (found == std::string_view::npos && line.size() > 1 &&
+      line.back() == ':' &&
+      std::isspace(static_cast<unsigned char>(line[line.size() - 2])) != 0) {
+    return line.size() - 1;
+  }
   return found;
 }
 
@@ -176,9 +182,10 @@ Status AddDateTime(Record& header) {
     return InvalidArgumentError(
         "IST TIME FIELD MISSING. FILE CORRUPTED. ABORT.");
   }
-  // Drop the last three characters of the time (sub-millisecond digits).
-  const std::string clock =
-      time->size() > 3 ? time->substr(0, time->size() - 3) : std::string();
+  // Drop the last three digits of the seconds, if they have more than three.
+  const std::size_t dot = time->find('.');
+  const bool drop = dot != std::string::npos && time->size() - dot > 4;
+  const std::string clock = time->substr(0, time->size() - (drop ? 3 : 0));
   header.Set("istdatetime", *date + " " + clock);
   return OkStatus();
 }
@@ -287,11 +294,6 @@ StatusOr<Record> ReadHeader(const std::filesystem::path& path) {
 StatusOr<Record> ReadAsciiHeader(const std::filesystem::path& path) {
   PRIWO_ASSIGN_OR_RETURN(const std::string text, ReadWholeFile(path));
   return ParseAsciiHeader(text);
-}
-
-Status WriteHeader(const std::filesystem::path& /*path*/,
-                   const Record& /*header*/) {
-  return UnimplementedError("WRITING GMRT HDR FILES IS NOT SUPPORTED. ABORT.");
 }
 
 bool IsAsciiKeyWritten(std::string_view key) {

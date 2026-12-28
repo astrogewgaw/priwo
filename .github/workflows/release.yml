@@ -10,9 +10,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
-  # Build sdist and wheels.
-  dist:
-    name: Build sdist and wheels on ${{ matrix.os }}
+  sdist:
+    name: Build sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build sdist.
+        run: pipx run build --sdist
+      - name: Check metadata.
+        run: pipx run twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*
+
+  wheels:
+    name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
 
     strategy:
@@ -21,26 +36,27 @@ jobs:
       fail-fast: false
 
     steps:
-      - uses: actions/checkout@v3
-      - name: Build sdist and wheels.
-        run: pipx run build
-      - name: Check metadata
-        run: pipx run twine check dist/*
-      - name: Upload wheels
-        uses: actions/upload-artifact@v3
+      - uses: actions/checkout@v4
         with:
-          path: dist/*
+          fetch-depth: 0
+      - name: Build and test wheels.
+        uses: pypa/cibuildwheel@v4.4.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: wheelhouse/*.whl
 
   # Upload the wheels and source distribution to PyPI.
   publish:
-    needs: [dist]
+    needs: [sdist, wheels]
     runs-on: ubuntu-latest
     if: github.event_name == 'release' && github.event.action == 'published'
     steps:
-      - uses: actions/download-artifact@v3
+      - uses: actions/download-artifact@v4
         with:
-          name: artifact
+          pattern: dist-*
+          merge-multiple: true
           path: dist
-      - uses: pypa/gh-action-pypi-publish@v1.6.4
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           password: ${{ secrets.pypi_password }}

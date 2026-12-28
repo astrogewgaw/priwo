@@ -4,13 +4,13 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
-#include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include <array>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -101,7 +101,7 @@ ArrayView ToArrayView(const InputArray& array) {
 }
 
 OwnedBuffer::OwnedBuffer(std::size_t nbytes)
-    : data_(new std::byte[nbytes > 0 ? nbytes : 1]()), size_(nbytes) {}
+    : data_(new std::byte[nbytes > 0 ? nbytes : 1]), size_(nbytes) {}
 
 OutputArray OwnedBuffer::Release(DType dtype, std::vector<std::size_t> shape,
                                  std::vector<std::int64_t> strides) && {
@@ -315,6 +315,16 @@ Record DictToRecord(const nb::dict& meta, bool (*wanted)(std::string_view)) {
     if (wanted(key)) out.Set(key, ToRecordValue(ToPlain(value), key));
   }
   return out;
+}
+
+nb::object OrNone(const std::optional<double>& value) {
+  if (!value.has_value()) return nb::none();
+  return nb::float_(*value);
+}
+
+std::optional<double> OptionalDouble(const nb::dict& meta, const char* key) {
+  if (!meta.contains(key) || meta[key].is_none()) return std::nullopt;
+  return RequireDouble(meta, key);
 }
 
 std::string GetString(const nb::dict& meta, const char* key,

@@ -91,22 +91,41 @@ Status SetMjd(Toa& toa, std::string_view text) {
   return OkStatus();
 }
 
-std::string Left(std::string_view text, std::size_t width) {
-  std::string out(text);
-  if (out.size() < width) out.resize(width, ' ');
-  return out;
-}
-
-std::string Right(std::string_view text, std::size_t width) {
-  if (text.size() >= width) return std::string(text);
-  return std::string(width - text.size(), ' ') + std::string(text);
-}
-
 Status Fit(std::string_view text, std::size_t width, std::string_view what) {
   if (text.size() <= width) return OkStatus();
   return InvalidArgumentError(ToUpper(what) + " \"" + std::string(text) +
                               "\" IS WIDER THAN " + std::to_string(width) +
                               " COLUMNS. ABORT.");
+}
+
+// `value` in a column of a fixed-column format. A value that does not fit, or
+// an uncertainty that would become zero, is an error.
+StatusOr<std::string> Column(double value, int width, int decimals,
+                             std::string_view what) {
+  std::string text = StrFormat("%*.*f", width, decimals, value);
+  PRIWO_RETURN_IF_ERROR(Fit(text, static_cast<std::size_t>(width), what));
+  if (what == "uncertainty" && value != 0.0 &&
+      text.find_first_of("123456789") == std::string::npos && value == value) {
+    return InvalidArgumentError("UNCERTAINTY " + FormatShortest(value) +
+                                " IS TOO SMALL FOR THIS TOA FORMAT. ABORT.");
+  }
+  return text;
+}
+
+// `value` with at least `decimals` decimals, and as many more as it takes to
+// read back the same double.
+std::string AtLeast(double value, int decimals) {
+  for (; decimals <= 17; ++decimals) {
+    std::string text = StrFormat("%.*f", decimals, value);
+    const StatusOr<double> back = ParseDouble(text, "");
+    if (back.ok() && *back == value) return text;
+  }
+  return FormatShortest(value);
+}
+
+bool IsToken(std::string_view text) {
+  return !text.empty() &&
+         text.find_first_of(" \t\r\n") == std::string_view::npos;
 }
 
 // "ddddd.ffff" as an integer part right-aligned in `width` columns, the
@@ -227,11 +246,17 @@ StatusOr<std::string> FormatToa(const Toa& toa) {
     const StatusOr<Toa> original = ParseToa(*toa.raw, toa.format);
     if (original.ok() && original->SameFields(toa)) return *toa.raw;
   }
-  if (!(toa.mjd.frac >= 0.0 && toa.mjd.frac < 1.0)) {
+  if (!IsFraction(toa.mjd.frac)) {
     return InvalidArgumentError("TOAMJDF MUST BE IN [0, 1). ABORT.");
   }
-  const std::string mjd =
-      FormatMjd(toa.mjd, std::max<int>(1, static_cast<int>(toa.decimals)));
+  // The most decimals that fit: any number, 14 in 20 columns, or 13.
+  int decimals = std::max<int>(1, static_cast<int>(toa.decimals));
+  if (toa.format == ToaFormat::kPrinceton) {
+    decimals = std::min(decimals, 14);
+  } else if (toa.format != ToaFormat::kTempo2) {
+    decimals = std::min(decimals, 13);
+  }
+  const std::string mjd = FormatMjd(toa.mjd, decimals);
   switch (toa.format) {
     case ToaFormat::kPrinceton: {
       PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 1, "site"));
@@ -241,37 +266,61 @@ StatusOr<std::string> FormatToa(const Toa& toa) {
       }
       PRIWO_RETURN_IF_ERROR(Fit(toa.name, 13, "name"));
       PRIWO_RETURN_IF_ERROR(Fit(mjd, 20, "TOA"));
-      std::string line = toa.obs + " " + Left(toa.name, 13) +
-                         StrFormat("%9.3f", toa.freq) + Right(mjd, 20) +
-                         StrFormat("%9.2f", toa.error);
-      if (toa.dm) line += std::string(15, ' ') + StrFormat("%10.4f", *toa.dm);
+      PRIWO_ASSIGN_OR_RETURN(const std::string freq,
+                             Column(toa.freq, 9, 3, "freq"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string error,
+                             Column(toa.error, 9, 2, "uncertainty"));
+      std::string line =
+          toa.obs + " " + Left(toa.name, 13) + freq + Right(mjd, 20) + error;
+      if (toa.dm) {
+        PRIWO_ASSIGN_OR_RETURN(const std::string dm,
+                               Column(*toa.dm, 10, 4, "DM"));
+        line += std::string(15, ' ') + dm;
+      }
       return line;
     }
     case ToaFormat::kParkes: {
       PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 1, "site"));
       PRIWO_RETURN_IF_ERROR(Fit(toa.name, 24, "name"));
       PRIWO_ASSIGN_OR_RETURN(const std::string fixed, FixedToa(mjd, 7));
-      return " " + Left(toa.name, 24) + StrFormat("%9.3f", toa.freq) + fixed +
-             StrFormat("%8.2f%8.2f", toa.phase.value_or(0.0), toa.error) +
+      PRIWO_ASSIGN_OR_RETURN(const std::string freq,
+                             Column(toa.freq, 9, 3, "freq"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string phase,
+                             Column(toa.phase.value_or(0.0), 8, 2, "phase"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string error,
+                             Column(toa.error, 8, 2, "uncertainty"));
+      return " " + Left(toa.name, 24) + freq + fixed + phase + error +
              std::string(8, ' ') + toa.obs;
     }
     case ToaFormat::kItoa: {
       PRIWO_RETURN_IF_ERROR(Fit(toa.obs, 2, "site"));
       PRIWO_RETURN_IF_ERROR(Fit(toa.name, 9, "name"));
       PRIWO_ASSIGN_OR_RETURN(const std::string fixed, FixedToa(mjd, 5));
-      return Left(toa.name, 9) + fixed +
-             StrFormat("%6.2f%11.4f%10.6f  ", toa.error, toa.freq,
-                       toa.dm.value_or(0.0)) +
+      PRIWO_ASSIGN_OR_RETURN(const std::string error,
+                             Column(toa.error, 6, 2, "uncertainty"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string freq,
+                             Column(toa.freq, 11, 4, "freq"));
+      PRIWO_ASSIGN_OR_RETURN(const std::string dm,
+                             Column(toa.dm.value_or(0.0), 10, 6, "DM"));
+      return Left(toa.name, 9) + fixed + error + freq + dm + "  " +
              Left(toa.obs, 2);
     }
     case ToaFormat::kTempo2: {
-      if (toa.name.empty() || toa.obs.empty()) {
+      if (!IsToken(toa.name) || !IsToken(toa.obs)) {
         return InvalidArgumentError(
-            "TEMPO2 TOAS NEED A NAME AND A SITE. ABORT.");
+            "TEMPO2 TOAS NEED A NAME AND A SITE, WITHOUT SPACES. ABORT.");
       }
-      std::string line = toa.name + StrFormat(" %.6f ", toa.freq) + mjd +
-                         StrFormat(" %.3f ", toa.error) + toa.obs;
+      std::string line = toa.name + " " + AtLeast(toa.freq, 6) + " " + mjd +
+                         " " + AtLeast(toa.error, 3) + " " + toa.obs;
       for (const auto& [key, value] : toa.flags) {
+        // Only the last flag may lack a value.
+        if (!IsToken(key) ||
+            (!IsToken(value) &&
+             !(value.empty() && &key == &toa.flags.back().first))) {
+          return InvalidArgumentError(
+              "TEMPO2 FLAGS AND THEIR VALUES MUST BE NON-EMPTY, WITHOUT "
+              "SPACES. ABORT.");
+        }
         line += " -";
         line += key;
         line += ' ';
@@ -291,7 +340,7 @@ StatusOr<ToaFile> ParseToas(std::string_view text) {
   for (std::string_view line : SplitLines(text)) {
     ToaLine entry;
     std::optional<ToaFormat> format;
-    if (IsPrinceton(line)) {
+    if (!tempo2 && IsPrinceton(line)) {
       format = ToaFormat::kPrinceton;
     } else if (IsComment(line)) {
       entry.kind = ToaLineKind::kComment;
@@ -303,7 +352,8 @@ StatusOr<ToaFile> ParseToas(std::string_view text) {
       }
     } else if (Trim(line).empty()) {
       entry.kind = ToaLineKind::kBlank;
-    } else if (line.starts_with(' ') && line.size() > 41 && line[41] == '.') {
+    } else if (!tempo2 && line.starts_with(' ') && line.size() > 41 &&
+               line[41] == '.') {
       format = ToaFormat::kParkes;
     } else if (tempo2 || line.size() > 80) {
       format = ToaFormat::kTempo2;

@@ -2,6 +2,11 @@
 
 #include "priwo/base/text.hpp"
 
+#include <locale.h>  // NOLINT(modernize-deprecated-headers): newlocale.
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
+
 #include <cctype>
 #include <cerrno>
 #include <charconv>
@@ -27,6 +32,47 @@ std::string ParseError(std::string_view text, std::string_view kind,
          " FOR " + ToUpper(what) + ". ABORT.";
 }
 
+// Makes strtod and printf use '.' in this thread, whatever locale the program
+// has set, for as long as it lives.
+class NumericCLocale {
+ public:
+#ifdef _WIN32
+  NumericCLocale()
+      : mode_(_configthreadlocale(_ENABLE_PER_THREAD_LOCALE)),
+        old_(setlocale(LC_NUMERIC, nullptr)) {
+    setlocale(LC_NUMERIC, "C");
+  }
+  ~NumericCLocale() {
+    setlocale(LC_NUMERIC, old_.c_str());
+    _configthreadlocale(mode_);
+  }
+#else
+  NumericCLocale() {
+    static const locale_t kCLocale =
+        newlocale(LC_ALL_MASK, "C", static_cast<locale_t>(nullptr));
+    old_ = uselocale(kCLocale);
+  }
+  ~NumericCLocale() { uselocale(old_); }
+#endif
+  NumericCLocale(const NumericCLocale&) = delete;
+  NumericCLocale& operator=(const NumericCLocale&) = delete;
+
+ private:
+#ifdef _WIN32
+  int mode_;
+  std::string old_;
+#else
+  locale_t old_;
+#endif
+};
+
+double StrToDouble(const std::string& text, char** end) {
+  const NumericCLocale locale;
+  return std::strtod(text.c_str(), end);
+}
+
+}  // namespace
+
 bool AllDigits(std::string_view text) {
   if (text.empty()) return false;
   for (char c : text) {
@@ -35,7 +81,25 @@ bool AllDigits(std::string_view text) {
   return true;
 }
 
-}  // namespace
+std::string Left(std::string_view text, std::size_t width) {
+  std::string out(text);
+  if (out.size() < width) out.resize(width, ' ');
+  return out;
+}
+
+std::string Right(std::string_view text, std::size_t width) {
+  if (text.size() >= width) return std::string(text);
+  return std::string(width - text.size(), ' ') + std::string(text);
+}
+
+std::string ToCrlf(std::string_view text) {
+  std::string out;
+  for (char c : text) {
+    if (c == '\n') out += '\r';
+    out += c;
+  }
+  return out;
+}
 
 std::string_view Trim(std::string_view text) {
   while (!text.empty() && IsSpace(text.front())) text.remove_prefix(1);
@@ -90,7 +154,7 @@ StatusOr<double> ParseDouble(std::string_view text, std::string_view what) {
   // from_chars is still missing from some standard libraries (libc++).
   char* end = nullptr;
   errno = 0;
-  const double value = std::strtod(buffer.c_str(), &end);
+  const double value = StrToDouble(buffer, &end);
   if (end != buffer.c_str() + buffer.size()) {
     return InvalidArgumentError(ParseError(text, "A NUMBER", what));
   }
@@ -148,7 +212,7 @@ std::string FormatShortest(double value) {
   for (int digits = 1; digits <= 17; ++digits) {
     std::string text = StrFormat("%.*g", digits, value);
     char* end = nullptr;
-    if (std::strtod(text.c_str(), &end) == value) return text;
+    if (StrToDouble(text, &end) == value) return text;
   }
   return StrFormat("%.17g", value);
 }
@@ -157,7 +221,7 @@ std::string FormatMjdShortest(const Mjd& mjd, int min_decimals) {
   for (int decimals = min_decimals; decimals <= 17; ++decimals) {
     const std::string frac = StrFormat("%.*f", decimals, mjd.frac);
     char* end = nullptr;
-    if (std::strtod(frac.c_str(), &end) == mjd.frac) {
+    if (StrToDouble(frac, &end) == mjd.frac) {
       return FormatMjd(mjd, decimals);
     }
   }
@@ -167,6 +231,7 @@ std::string FormatMjdShortest(const Mjd& mjd, int min_decimals) {
 // A printf wrapper must be variadic.
 // NOLINTNEXTLINE(modernize-avoid-variadic-functions)
 std::string StrFormat(const char* format, ...) {
+  const NumericCLocale locale;
   std::va_list args;
   va_start(args, format);
   std::va_list copy;

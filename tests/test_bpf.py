@@ -2,6 +2,8 @@
 
 import filecmp
 
+import pytest
+
 from priwo import readbpf, writebpf
 
 
@@ -52,3 +54,31 @@ def test_crlf(datadir, tmp_path):
     assert meta["crlf"] is True
     writebpf(meta, data, tmp_path / "out.bestprof")
     assert (tmp_path / "out.bestprof").read_bytes() == text
+
+
+def test_wrong_profile_length_rejected(datadir, tmp_path):
+    lines = (datadir / "test.bestprof").read_text().splitlines(True)
+    (tmp_path / "in.bestprof").write_text("".join(lines[:-1]))
+    with pytest.raises(ValueError, match="127 BINS, EXPECTED 128"):
+        readbpf(tmp_path / "in.bestprof")
+    meta, data = readbpf(datadir / "test.bestprof")
+    with pytest.raises(ValueError, match="127 BINS, EXPECTED 128"):
+        writebpf(meta, data[:-1], tmp_path / "out.bestprof")
+
+
+def test_bad_value_rejected(datadir, tmp_path):
+    lines = (datadir / "test.bestprof").read_text().splitlines()
+    lines = [
+        "# Reduced chi-sqr  =  junk" if "chi-sqr" in line else line
+        for line in lines
+    ]
+    (tmp_path / "in.bestprof").write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="junk"):
+        readbpf(tmp_path / "in.bestprof")
+
+
+@pytest.mark.parametrize("frac", [1.25, -0.25])
+def test_bad_epoch_fraction_rejected(datadir, tmp_path, frac):
+    meta, data = readbpf(datadir / "test.bestprof")
+    with pytest.raises(ValueError, match="FRACTION"):
+        writebpf({**meta, "tepochf": frac}, data, tmp_path / "x.bestprof")

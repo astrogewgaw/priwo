@@ -5,7 +5,6 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/filesystem.h>
-#include <nanobind/stl/string.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -38,9 +37,8 @@ nb::dict HeaderToDict(const Header& header) {
     std::visit(
         [&](const auto& value) {
           using T = std::decay_t<decltype(value)>;
-          if constexpr (std::is_same_v<T, std::string>) {
-            meta[field.key.c_str()] = nb::str(value.data(), value.size());
-          } else if constexpr (std::is_same_v<T, double>) {
+          if constexpr (std::is_same_v<T, std::string> ||
+                        std::is_same_v<T, double>) {
             meta[field.key.c_str()] = value;
           } else if constexpr (std::is_same_v<T, std::vector<double>>) {
             nb::list table;
@@ -164,7 +162,9 @@ nb::tuple ReadFil(const std::filesystem::path& path) {
   const sigproc::PayloadLayout layout =
       ValueOrThrow(sigproc::PlanFilterbank(header, file.Remaining()));
   OwnedBuffer buffer(layout.NumBytes());
-  ThrowIfError(sigproc::ReadPayload(file, header, layout, buffer.bytes()));
+  ReadWithoutGil([&] {
+    return sigproc::ReadPayload(file, header, layout, buffer.bytes());
+  });
   // The buffer is sample-major; return a (nchans, nsamples) or
   // (nifs, nchans, nsamples) view of it without copying.
   const auto nchans = static_cast<std::int64_t>(layout.nchans);
@@ -189,7 +189,9 @@ nb::tuple ReadTim(const std::filesystem::path& path) {
   const sigproc::PayloadLayout layout =
       ValueOrThrow(sigproc::PlanTimeSeries(header, file.Remaining()));
   OwnedBuffer buffer(layout.NumBytes());
-  ThrowIfError(sigproc::ReadPayload(file, header, layout, buffer.bytes()));
+  ReadWithoutGil([&] {
+    return sigproc::ReadPayload(file, header, layout, buffer.bytes());
+  });
   OutputArray data =
       std::move(buffer).Release(layout.dtype, {layout.nsamples}, {1});
   return nb::make_tuple(HeaderToDict(header), data);

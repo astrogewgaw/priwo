@@ -1,5 +1,9 @@
 """Tests for priwo.sigproc.hdr."""
 
+import os
+import sys
+from pathlib import Path
+
 import pytest
 
 from priwo import readhdr, writehdr
@@ -100,3 +104,50 @@ def test_unknown_key_in_file(datadir, tmp_path):
     bad.write_bytes(raw.replace(b"source_name", b"bogus_names"))
     with pytest.raises(ValueError, match='"bogus_names"'):
         readhdr(bad)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges")
+def test_write_follows_symlink(datadir, tmp_path):
+    meta = readhdr(datadir / "test.fil")
+    (tmp_path / "disk").mkdir()
+    link = tmp_path / "x.hdr"
+    link.symlink_to(Path("disk") / "real.hdr")
+    writehdr(meta, link)
+    assert link.is_symlink()
+    assert readhdr(tmp_path / "disk" / "real.hdr") == meta
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX modes")
+def test_write_keeps_mode(datadir, tmp_path):
+    meta = readhdr(datadir / "test.fil")
+    path = tmp_path / "x.hdr"
+    writehdr(meta, path)
+    path.chmod(0o640)
+    writehdr(meta, path)
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_read_only_file_not_replaced(datadir, tmp_path):
+    path = tmp_path / "x.hdr"
+    path.write_bytes(b"keep")
+    path.chmod(0o444)
+    if os.access(path, os.W_OK):
+        pytest.skip("this user may write to read-only files")
+    with pytest.raises(OSError, match="CANNOT WRITE"):
+        writehdr(readhdr(datadir / "test.fil"), path)
+    assert path.read_bytes() == b"keep"
+    assert list(tmp_path.iterdir()) == [path]
+    path.chmod(0o644)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes")
+def test_write_to_pipe(datadir, tmp_path):
+    path = tmp_path / "pipe"
+    os.mkfifo(path)
+    reader = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        writehdr(readhdr(datadir / "test.fil"), path)
+        assert b"HEADER_END" in os.read(reader, 65536)
+    finally:
+        os.close(reader)
+    assert path.is_fifo()

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <span>
 #include <string>
 
@@ -46,6 +47,10 @@ StatusOr<RawLayout> PlanRaw(const Record& header, std::uint64_t nbytes) {
           ") FOR GMRT RAW DATA. ABORT.");
   }
   layout.nchans = static_cast<std::size_t>(*nf);
+  if (layout.nchans >
+      std::numeric_limits<std::uint64_t>::max() / ItemSize(layout.dtype)) {
+    return InvalidArgumentError("nf TOO LARGE IN GMRT HEADER. ABORT.");
+  }
   const std::uint64_t row = layout.nchans * ItemSize(layout.dtype);
   if (nbytes % row != 0) {
     return DataLossError("TRUNCATED GMRT RAW DATA. ABORT.");
@@ -59,14 +64,6 @@ Status ReadRaw(InputFile& file, const RawLayout& layout,
   // GMRT raw data is written by little-endian machines.
   return ReadElements(file, layout.dtype, Endian::kLittle, out,
                       "GMRT RAW DATA");
-}
-
-Status WriteRaw(const std::filesystem::path& path, const Record& header,
-                const ArrayView& /*data*/, HeaderKind kind) {
-  if (kind == HeaderKind::kHdr) {
-    return WriteHeader(HeaderPathFor(path, kind), header);
-  }
-  return WriteAsciiHeader(HeaderPathFor(path, kind), header);
 }
 
 }  // namespace priwo::gmrt

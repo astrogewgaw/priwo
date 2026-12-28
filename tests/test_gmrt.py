@@ -2,9 +2,18 @@
 
 import random
 
+import numpy as np
 import pytest
 
-from priwo.gmrt import readgmrtahdr, writegmrtahdr
+from priwo.gmrt import (
+    readgmrt,
+    readgmrt2,
+    readgmrtahdr,
+    readgmrthdr,
+    writegmrt,
+    writegmrt2,
+    writegmrtahdr,
+)
 
 
 @pytest.fixture
@@ -93,3 +102,57 @@ def test_invalid_values(tmp_path, text, change, error):
     with pytest.raises(error):
         write(tmp_path, {**read(tmp_path, text), **change})
     assert not (tmp_path / "out.ahdr").exists()
+
+
+HDR = """\
+# A made-up header.
+Site : GMRT
+Proposal :
+Date : 27/12/2026
+Num Channels : 4
+Channel width : -0.5
+Frequency Ch.1 : 500.0
+Num bits/sample : 16
+UTC : 12:34:56
+Coordinates : 05:34:31.9, 22:00:52
+Sampling Time : 0.001
+"""
+
+
+def test_raw_with_hdr(tmp_path):
+    (tmp_path / "x.raw.hdr").write_text(HDR)
+    data = np.arange(12, dtype="<u2").reshape(3, 4)
+    data.tofile(tmp_path / "x.raw")
+    meta, read = readgmrt(tmp_path / "x.raw")
+    np.testing.assert_array_equal(read, data.T)
+    assert meta == readgmrthdr(tmp_path / "x.raw.hdr")
+    assert meta["dt"] == 1000.0
+    assert (meta["fl"], meta["fh"], meta["bw"]) == (498.25, 500.0, 2.0)
+    assert (meta["ra"], meta["dec"]) == ("05h34m31.9s", "22d00m52s")
+    assert meta["istdatetime"] == "27/12/2026 12:34:56"
+    assert meta["proposal"] == ""
+
+
+def test_raw_with_ahdr(tmp_path, text):
+    (tmp_path / "x.raw.ahdr").write_bytes(text.encode())
+    data = np.arange(3 * 4096, dtype="<u2").reshape(3, 4096)
+    data.tofile(tmp_path / "x.raw")
+    np.testing.assert_array_equal(readgmrt2(tmp_path / "x.raw")[1], data.T)
+    with open(tmp_path / "x.raw", "ab") as file:
+        file.write(b"0")
+    with pytest.raises(ValueError, match="TRUNCATED"):
+        readgmrt2(tmp_path / "x.raw")
+
+
+def test_huge_channel_count_rejected(tmp_path):
+    header = HDR.replace(": 4\n", f": {2**61}\n").replace(": 16", ": 64")
+    (tmp_path / "x.raw.hdr").write_text(header)
+    (tmp_path / "x.raw").write_bytes(bytes(8))
+    with pytest.raises(ValueError, match="TOO LARGE"):
+        readgmrt(tmp_path / "x.raw")
+
+
+@pytest.mark.parametrize("write", [writegmrt, writegmrt2])
+def test_raw_writers_not_supported(tmp_path, write):
+    with pytest.raises(NotImplementedError):
+        write({}, np.zeros((2, 2)), tmp_path / "x.raw")

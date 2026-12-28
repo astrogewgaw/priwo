@@ -213,7 +213,7 @@ StatusOr<std::string> FormatValue(const Spec& spec, const InfValue& value) {
     case InfKind::kString: {
       const auto* text = std::get_if<std::string>(&value);
       if (text == nullptr) break;
-      if (text->find('\n') != std::string::npos) {
+      if (text->find_first_of("\r\n") != std::string::npos) {
         return InvalidArgumentError("NEWLINE IN VALUE FOR " + Quote(spec.name) +
                                     ". ABORT.");
       }
@@ -408,13 +408,10 @@ StatusOr<std::string> FormatInf(const Inf& inf) {
       if (mjd == nullptr) {
         return TypeMismatchError("WRONG TYPE FOR KEY 'mjd'. ABORT.");
       }
-      // PRESTO prints the fraction with "%.15f" and keeps the digits after
-      // the point.
-      const std::string frac = StrFormat("%.15f", mjd->frac);
-      const std::size_t dot = frac.find('.');
-      AppendLine(out, kEpochLabel,
-                 StrFormat("%" PRId64, mjd->day) +
-                     (dot == std::string::npos ? "." : frac.substr(dot)));
+      if (!IsFraction(mjd->frac)) {
+        return InvalidArgumentError("'mjdf' MUST BE IN [0, 1). ABORT.");
+      }
+      AppendLine(out, kEpochLabel, FormatMjd(*mjd, 15));
     } else if (name == "breaks") {
       AppendLine(out, Label(SpecForName(name)->label, legacy),
                  inf.onoffs.empty() ? "0" : "1");
@@ -437,13 +434,7 @@ StatusOr<std::string> FormatInf(const Inf& inf) {
   out += "\n    ";
   out += inf.notes;
   out += "\n\n";
-  if (!inf.crlf) return out;
-  std::string crlf;
-  for (char c : out) {
-    if (c == '\n') crlf += '\r';
-    crlf += c;
-  }
-  return crlf;
+  return inf.crlf ? ToCrlf(out) : out;
 }
 
 StatusOr<Inf> ReadInf(const std::filesystem::path& path) {

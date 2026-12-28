@@ -22,9 +22,6 @@ StatusOr<Record> ParseAsciiHeader(std::string_view text);
 StatusOr<Record> ReadHeader(const std::filesystem::path& path);
 StatusOr<Record> ReadAsciiHeader(const std::filesystem::path& path);
 
-// Writing the "key : value" header is not supported yet.
-Status WriteHeader(const std::filesystem::path& path, const Record& header);
-
 // Whether `key` affects what `FormatAsciiHeader` writes.
 bool IsAsciiKeyWritten(std::string_view key);
 

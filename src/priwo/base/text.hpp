@@ -5,6 +5,7 @@
 #ifndef PRIWO_BASE_TEXT_HPP_
 #define PRIWO_BASE_TEXT_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -59,6 +60,19 @@ std::vector<std::string_view> SplitWhitespace(std::string_view text);
 // Splits `text` into lines, dropping the line terminators ("\n" or "\r\n").
 // A final line without a terminator is kept.
 std::vector<std::string_view> SplitLines(std::string_view text);
+
+// Whether `text` is one or more decimal digits.
+bool AllDigits(std::string_view text);
+
+// Pads `text` with spaces to `width`: aligned left, or aligned right.
+std::string Left(std::string_view text, std::size_t width);
+std::string Right(std::string_view text, std::size_t width);
+
+// Returns `text` with every "\n" written as "\r\n".
+std::string ToCrlf(std::string_view text);
+
+// Whether `frac` is a valid fraction of a day: in [0, 1).
+inline bool IsFraction(double frac) { return frac >= 0.0 && frac < 1.0; }
 
 // Returns `text` in upper case (ASCII only).
 std::string ToUpper(std::string_view text);

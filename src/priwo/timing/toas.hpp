@@ -3,7 +3,8 @@
 // Times of arrival (*.tim) in the TEMPO2 ("FORMAT 1"), Princeton, Parkes and
 // ITOA formats, as described in TEMPO's toa.txt. Every line is kept: TOAs,
 // commands (FORMAT, MODE, JUMP, INCLUDE, ...), comments and blank lines.
-// Line types are told apart as in PINT (pint/toa.py, _toa_format). A TOA
+// Line types are told apart as in PINT (pint/toa.py, _toa_format), except that
+// after "FORMAT 1" a line is never taken for a Princeton or Parkes TOA. A TOA
 // that is read and not changed is written back exactly; a changed TOA is
 // formatted afresh, so a file round-trips byte for byte.
 

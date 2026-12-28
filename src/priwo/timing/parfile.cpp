@@ -78,25 +78,6 @@ bool Contains(const std::array<std::string_view, size>& keys,
 
 bool IsNumber(std::string_view text) { return ParseDouble(text, "").ok(); }
 
-bool IsDigits(std::string_view text) {
-  if (text.empty()) return false;
-  for (char c : text) {
-    if (c < '0' || c > '9') return false;
-  }
-  return true;
-}
-
-std::string Left(std::string_view text, std::size_t width) {
-  std::string out(text);
-  if (out.size() < width) out.resize(width, ' ');
-  return out;
-}
-
-std::string Right(std::string_view text, std::size_t width) {
-  if (text.size() >= width) return std::string(text);
-  return std::string(width - text.size(), ' ') + std::string(text);
-}
-
 }  // namespace
 
 bool TakesSelector(std::string_view name) {
@@ -146,7 +127,7 @@ ParParam ParseParam(std::string_view line) {
   const std::size_t more = tokens.size() - next;
   if (more == 1) {
     const std::string_view token = tokens[next];
-    if (token.size() == 1 && IsDigits(token)) {
+    if (token.size() == 1 && AllDigits(token)) {
       param.fit = std::string(token);
     } else {
       param.error = std::string(token);
@@ -256,7 +237,7 @@ StatusOr<std::string> FormatParValue(const ParValue& value) {
     return FormatShortest(*real);
   }
   const Mjd& split = std::get<Mjd>(value);
-  if (!(split.frac >= 0.0 && split.frac < 1.0)) {
+  if (!IsFraction(split.frac)) {
     return InvalidArgumentError("PAR FRACTIONS MUST BE IN [0, 1). ABORT.");
   }
   return FormatMjdShortest(split, 1);

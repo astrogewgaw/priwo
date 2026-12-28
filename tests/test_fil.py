@@ -1,11 +1,12 @@
 """Tests for priwo.sigproc.fil."""
 
 import filecmp
+import multiprocessing
 
 import numpy as np
 import pytest
 
-from priwo import readfil, writefil
+from priwo import readfil, readhdr, writefil, writehdr
 
 
 def swapped(data):
@@ -86,3 +87,34 @@ def test_missing_nchans(datadir, tmp_path):
     del meta["nchans"]
     with pytest.raises(ValueError, match='"nchans"'):
         writefil(meta, data, tmp_path / "x.fil")
+
+
+def test_several_ifs(datadir, tmp_path):
+    meta = {**readhdr(datadir / "test_8bit.fil"), "nifs": 2, "nchans": 3}
+    data = np.arange(30, dtype=np.uint8).reshape(2, 3, 5)
+    writefil(meta, data, tmp_path / "x.fil")
+    raw = (tmp_path / "x.fil").read_bytes()[-30:]
+    assert raw == data.transpose(2, 0, 1).tobytes()
+    np.testing.assert_array_equal(readfil(tmp_path / "x.fil")[1], data)
+
+
+def test_huge_counts_rejected(datadir, tmp_path):
+    meta = readhdr(datadir / "test_16bit.fil")
+    writehdr({**meta, "nchans": 2**30, "nifs": 2**30}, tmp_path / "x.fil")
+    with pytest.raises(ValueError, match="TOO LARGE"):
+        readfil(tmp_path / "x.fil")
+
+
+@pytest.mark.skipif(
+    "fork" not in multiprocessing.get_all_start_methods(), reason="no fork"
+)
+def test_read_in_forked_worker(datadir):
+    path = datadir / "test_2bit.fil"
+    shape = readfil(path)[1].shape
+    with multiprocessing.get_context("fork").Pool(1) as pool:
+        result = pool.apply_async(_shape, (path,))
+        assert result.get(timeout=30) == shape
+
+
+def _shape(path):
+    return readfil(path)[1].shape

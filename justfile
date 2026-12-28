@@ -1,6 +1,5 @@
 pkg  := "priwo"
 
-alias d := docs
 alias t := test
 alias c := clean
 alias i := install
@@ -19,7 +18,6 @@ default:
     rm -rf .eggs
     rm -rf .coverage
     rm -rf .mypy_cache
-    rm -rf docs/build/*
     rm -rf .pytest_cache
     fd -I -e pyc -x rm -rf
     fd -I __pycache__ -x rm -rf
@@ -54,8 +52,3 @@ lint:
 @fmt:
   find src/priwo \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format -i
   ruff format src tests
-
-# Build docs.
-@docs:
-    echo "Building docs for {{pkg}}..."
-    sphinx-autobuild docs/source docs/build

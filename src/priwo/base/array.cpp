@@ -40,26 +40,6 @@ std::size_t SwapWidth(DType dtype) {
   return dtype == DType::kComplex64 ? 4 : ItemSize(dtype);
 }
 
-std::string_view DTypeName(DType dtype) {
-  switch (dtype) {
-    case DType::kUint8:
-      return "uint8";
-    case DType::kInt8:
-      return "int8";
-    case DType::kUint16:
-      return "uint16";
-    case DType::kInt16:
-      return "int16";
-    case DType::kFloat32:
-      return "float32";
-    case DType::kFloat64:
-      return "float64";
-    case DType::kComplex64:
-      return "complex64";
-  }
-  return "unknown";
-}
-
 std::size_t ArrayView::NumElements() const {
   std::size_t count = 1;
   for (std::size_t extent : shape) count *= extent;
@@ -106,26 +86,32 @@ Status WriteElements(const ArrayView& view, std::span<const std::size_t> axes,
       offset += static_cast<std::int64_t>(index[axis]) * view.strides[axis];
     }
     const std::byte* source = view.data + offset;
-    if (std::cmp_equal(inner_stride, item)) {
-      chunk.insert(chunk.end(), source, source + inner_extent * item);
-    } else {
-      for (std::size_t i = 0; i < inner_extent; ++i) {
-        const std::byte* element =
-            source + static_cast<std::int64_t>(i) * inner_stride;
-        chunk.insert(chunk.end(), element, element + item);
+    for (std::size_t done = 0; done < inner_extent;) {
+      const std::size_t count = std::min(inner_extent - done, kChunkElements);
+      const std::byte* from =
+          source + static_cast<std::int64_t>(done) * inner_stride;
+      if (std::cmp_equal(inner_stride, item)) {
+        chunk.insert(chunk.end(), from, from + count * item);
+      } else {
+        for (std::size_t i = 0; i < count; ++i) {
+          const std::byte* element =
+              from + static_cast<std::int64_t>(i) * inner_stride;
+          chunk.insert(chunk.end(), element, element + item);
+        }
+      }
+      done += count;
+      // Flush whole multiples of 8 elements only, so a transform that packs
+      // bits never sees a partial byte, except at the very end.
+      if (chunk.size() >= kChunkElements * item) {
+        const std::size_t keep = (chunk.size() / item) % 8 * item;
+        std::vector<std::byte> tail(
+            chunk.end() - static_cast<std::ptrdiff_t>(keep), chunk.end());
+        chunk.resize(chunk.size() - keep);
+        PRIWO_RETURN_IF_ERROR(flush());
+        chunk.assign(tail.begin(), tail.end());
       }
     }
     written += inner_extent;
-    // Flush whole multiples of 8 elements only, so a transform that packs
-    // bits never sees a partial byte, except at the very end.
-    if (chunk.size() >= kChunkElements * item) {
-      const std::size_t keep = (chunk.size() / item) % 8 * item;
-      std::vector<std::byte> tail(
-          chunk.end() - static_cast<std::ptrdiff_t>(keep), chunk.end());
-      chunk.resize(chunk.size() - keep);
-      PRIWO_RETURN_IF_ERROR(flush());
-      chunk.assign(tail.begin(), tail.end());
-    }
     // Advance the odometer over the outer file axes.
     for (std::size_t k = ndim - 1; k-- > 0;) {
       const std::size_t axis = axes[k];

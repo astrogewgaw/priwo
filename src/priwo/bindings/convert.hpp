@@ -4,7 +4,7 @@
 // arrays <-> priwo::ArrayView, and new numpy arrays that own their memory.
 //
 // This directory is the only place where C++ exceptions are used: nanobind
-// reports Python errors by throwing (see CLAUDE.md).
+// reports Python errors by throwing.
 
 #ifndef PRIWO_BINDINGS_CONVERT_HPP_
 #define PRIWO_BINDINGS_CONVERT_HPP_
@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@
 #include "priwo/base/array.hpp"
 #include "priwo/base/record.hpp"
 #include "priwo/base/status.hpp"
+#include "priwo/bindings/string_caster.hpp"
 
 namespace priwo::bindings {
 
@@ -72,7 +74,7 @@ T ValueOrThrow(StatusOr<T> result) {
 // no format supports.
 ArrayView ToArrayView(const InputArray& array);
 
-// A zero-filled buffer that a numpy array can take ownership of.
+// An uninitialised buffer that a numpy array can take ownership of.
 class OwnedBuffer {
  public:
   explicit OwnedBuffer(std::size_t nbytes);
@@ -94,6 +96,22 @@ std::int64_t RequireInt(const nanobind::dict& meta, const char* key);
 double RequireDouble(const nanobind::dict& meta, const char* key);
 std::string RequireString(const nanobind::dict& meta, const char* key);
 nanobind::dict RequireDict(const nanobind::dict& meta, const char* key);
+
+// An optional number: None in Python, or a missing key, is no value.
+nanobind::object OrNone(const std::optional<double>& value);
+std::optional<double> OptionalDouble(const nanobind::dict& meta,
+                                     const char* key);
+
+// Calls `read`, which must not touch Python, while other threads may run.
+template <typename Function>
+void ReadWithoutGil(const Function& read) {
+  Status status;
+  {
+    const nanobind::gil_scoped_release release;
+    status = read();
+  }
+  ThrowIfError(status);
+}
 
 // Reads `meta[key]` as a string, or returns `fallback` if it is missing.
 std::string GetString(const nanobind::dict& meta, const char* key,

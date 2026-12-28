@@ -130,11 +130,8 @@ Status ParseField(const HeaderLine& line, Bestprof& out) {
     PRIWO_ASSIGN_OR_RETURN(out.w, ParseOptional(value, label));
   } else if (label == "T_peri") {
     PRIWO_ASSIGN_OR_RETURN(out.tperi, ParseOptional(value, label));
-  } else {
-    return InvalidArgumentError("UNKNOWN KEY \"" + std::string(label) +
-                                "\" IN BESTPROF FILE. ABORT.");
   }
-  return OkStatus();
+  return OkStatus();  // The entries keep a label that priwo does not know.
 }
 
 std::string Measure(const std::optional<Measured>& measured) {
@@ -240,23 +237,22 @@ StatusOr<BestprofEntry> SplitEntry(std::string_view line) {
                        std::string(value)};
 }
 
-// Parses the typed values from the entries. Values that do not parse are
-// left at their defaults; the entries keep the text.
-void ParseTyped(Bestprof& out) {
+// Parses the typed values from the entries.
+Status ParseTyped(Bestprof& out) {
   for (const BestprofEntry& entry : out.entries) {
     const HeaderLine line{entry.key, entry.sep, Trim(entry.value)};
-    static_cast<void>(ParseField(line, out));
+    PRIWO_RETURN_IF_ERROR(ParseField(line, out));
   }
+  return OkStatus();
 }
 
-std::string Join(const std::string& text, bool crlf) {
-  if (!crlf) return text;
-  std::string out;
-  for (char c : text) {
-    if (c == '\n') out += '\r';
-    out += c;
+Status CheckProfile(const Bestprof& bestprof) {
+  if (std::cmp_equal(bestprof.nbins, bestprof.profile.size())) {
+    return OkStatus();
   }
-  return out;
+  return InvalidArgumentError(
+      "PROFILE HAS " + std::to_string(bestprof.profile.size()) +
+      " BINS, EXPECTED " + std::to_string(bestprof.nbins) + ". ABORT.");
 }
 
 }  // namespace
@@ -293,11 +289,21 @@ StatusOr<Bestprof> ParseBestprof(std::string_view raw_text) {
   if (!in_profile) {
     return DataLossError("NO PROFILE IN BESTPROF FILE. ABORT.");
   }
-  ParseTyped(out);
+  PRIWO_RETURN_IF_ERROR(ParseTyped(out));
+  const bool has_nbins = std::ranges::any_of(
+      out.entries,
+      [](const BestprofEntry& entry) { return entry.key == "Profile Bins"; });
+  if (has_nbins) PRIWO_RETURN_IF_ERROR(CheckProfile(out));
   return out;
 }
 
 StatusOr<std::string> FormatBestprof(const Bestprof& in) {
+  PRIWO_RETURN_IF_ERROR(CheckProfile(in));
+  for (const std::optional<Mjd>& epoch : {in.tepoch, in.bepoch}) {
+    if (epoch && !IsFraction(epoch->frac)) {
+      return InvalidArgumentError("EPOCH FRACTIONS MUST BE IN [0, 1). ABORT.");
+    }
+  }
   const std::vector<Canonical> current = CanonicalEntries(in);
   std::vector<BestprofEntry> header;
   if (in.entries.empty()) {
@@ -306,7 +312,7 @@ StatusOr<std::string> FormatBestprof(const Bestprof& in) {
     // Keep each entry as written unless its typed value changed.
     Bestprof original;
     original.entries = in.entries;
-    ParseTyped(original);
+    PRIWO_RETURN_IF_ERROR(ParseTyped(original));
     const std::vector<Canonical> before = CanonicalEntries(original);
     std::vector<std::string_view> seen;
     for (const BestprofEntry& entry : in.entries) {
@@ -356,7 +362,7 @@ StatusOr<std::string> FormatBestprof(const Bestprof& in) {
   for (std::size_t i = 0; i < in.profile.size(); ++i) {
     out += StrFormat("%4zu  %.7g\n", i, in.profile[i]);
   }
-  return Join(out, in.crlf);
+  return in.crlf ? ToCrlf(out) : out;
 }
 
 StatusOr<Bestprof> ReadBestprof(const std::filesystem::path& path) {

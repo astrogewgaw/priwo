@@ -36,9 +36,6 @@ std::size_t ItemSize(DType dtype);
 // The width in bytes of the words to byte-swap: a complex64 is two float32.
 std::size_t SwapWidth(DType dtype);
 
-// A numpy dtype name, such as "float32", for messages and the bindings.
-std::string_view DTypeName(DType dtype);
-
 // A read-only, strided view of native-order array data.
 struct ArrayView {
   const std::byte* data = nullptr;

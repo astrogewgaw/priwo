@@ -95,3 +95,64 @@ def test_unrecognised_line(datadir, tmp_path):
     (tmp_path / "x.tim").write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="RECOGNISE"):
         readtoas(tmp_path / "x.tim")
+
+
+def _toa(**fields):
+    return {
+        "name": "a.ar",
+        "freq": 1400.0,
+        "toamjdi": 55000,
+        "toamjdf": 0.25,
+        "toaerr": 1.0,
+        "obs": "1",
+        **fields,
+    }
+
+
+def test_edit_keeps_small_values(tmp_path):
+    path = tmp_path / "x.tim"
+    path.write_text("FORMAT 1\na.ar 1400.12345678 55000.25 0.00012 ao\n")
+    entries = readtoas(path)
+    entries[1]["obs"] = "gbt"
+    writetoas(entries, path)
+    line = path.read_text().splitlines()[1]
+    assert line == "a.ar 1400.12345678 55000.25 0.00012 gbt"
+
+
+@pytest.mark.parametrize(
+    ("fmt", "fields"),
+    [
+        ("itoa", {"toaerr": 1000.0}),
+        ("itoa", {"dm": 1000.0}),
+        ("parkes", {"toaerr": 100000.0}),
+        ("parkes", {"phase": 100000.0}),
+        ("princeton", {"toaerr": 1000000.0}),
+        ("princeton", {"freq": 100000.0}),
+        ("princeton", {"toaerr": 0.004}),
+        ("tempo2", {"name": "a b"}),
+        ("tempo2", {"flags": {"fe": "", "be": "x"}}),
+    ],
+)
+def test_unwritable_value_rejected(tmp_path, fmt, fields):
+    with pytest.raises(ValueError):
+        writetoas([_toa(**fields)], tmp_path / "x.tim", fmt)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_decimals_rounded_to_fit(tmp_path):
+    toa = _toa(toamjdf=0.12345678901239, decimals=15)
+    writetoas([toa], tmp_path / "x.tim", "itoa")
+    assert "55000.1234567890124" in (tmp_path / "x.tim").read_text()
+
+
+@pytest.mark.parametrize(
+    "line",
+    [" " + "x" * n + " 1400.000 55000.123456789 1.0 ao" for n in range(1, 40)]
+    + ["a 1400.000 55000.123456789 1.0 ao"],
+)
+def test_format_1_is_always_tempo2(tmp_path, line):
+    path = tmp_path / "x.tim"
+    path.write_text(f"FORMAT 1\nc a note\n{line}\n")
+    _, comment, toa = readtoas(path)
+    assert comment["kind"] == "comment"
+    assert (toa["format"], toa["freq"], toa["obs"]) == ("tempo2", 1400.0, "ao")

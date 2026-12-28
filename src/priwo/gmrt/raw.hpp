@@ -39,10 +39,6 @@ StatusOr<RawLayout> PlanRaw(const Record& header, std::uint64_t nbytes);
 Status ReadRaw(InputFile& file, const RawLayout& layout,
                std::span<std::byte> out);
 
-// Writing GMRT raw data is not supported yet (its headers cannot be written).
-Status WriteRaw(const std::filesystem::path& path, const Record& header,
-                const ArrayView& data, HeaderKind kind);
-
 }  // namespace priwo::gmrt
 
 #endif  // PRIWO_GMRT_RAW_HPP_
