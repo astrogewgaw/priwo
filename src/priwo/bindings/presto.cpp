@@ -371,12 +371,13 @@ void WriteBpf(const nb::dict& meta, nb::handle profile,
             "BESTPROF HEADER ENTRIES MUST BE (KEY, SEP, VALUE). "
             "ABORT.");
       }
-      const auto sep = nb::cast<std::string>(nb::str(item[1]));
+      const auto sep = nb::cast<std::string>(nb::str(nb::handle(item[1])));
       if (sep != "=" && sep != "<") {
         ThrowValueError("BESTPROF SEPARATORS MUST BE '=' OR '<'. ABORT.");
       }
-      bpf.entries.push_back({nb::cast<std::string>(nb::str(item[0])), sep[0],
-                             nb::cast<std::string>(nb::str(item[2]))});
+      bpf.entries.push_back(
+          {nb::cast<std::string>(nb::str(nb::handle(item[0]))), sep[0],
+           nb::cast<std::string>(nb::str(nb::handle(item[2])))});
     }
   }
   if (meta.contains("crlf")) {
@@ -473,7 +474,7 @@ presto::Inf DictToInf(const nb::dict& meta) {
     }
   }
   if (meta.contains("notes")) {
-    inf.notes = nb::cast<std::string>(nb::str(meta["notes"]));
+    inf.notes = nb::cast<std::string>(nb::str(nb::handle(meta["notes"])));
   }
   if (meta.contains("legacy_labels")) {
     inf.legacy_labels = PyObject_IsTrue(meta["legacy_labels"].ptr()) == 1;
