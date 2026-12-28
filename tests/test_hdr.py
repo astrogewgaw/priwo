@@ -151,3 +151,17 @@ def test_write_to_pipe(datadir, tmp_path):
     finally:
         os.close(reader)
     assert path.is_fifo()
+
+
+def test_names(datadir, tmp_path):
+    meta = readhdr(datadir / "test_2bit.fil")
+    assert (meta["telescope_name"], meta["machine_name"]) == ("Parkes", "FAKE")
+
+    out = tmp_path / "x.hdr"
+    writehdr({**meta, "telescope_id": 7, "machine_id": 999}, out)
+    back = readhdr(out)
+    assert (back["telescope_name"], back["machine_name"]) == ("GMRT", "Unknown")
+
+    del meta["telescope_id"]
+    writehdr(meta, out)
+    assert "telescope_name" not in readhdr(out)

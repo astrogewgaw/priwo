@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -84,9 +85,48 @@ constexpr std::array kKeyTable = {
     KeyType{"frequency_table", FieldType::kFrequencyTable},
 };
 
-constexpr std::array<std::string_view, 8> kDerivedKeys = {
-    "size", "endian", "rahms", "rarad", "radeg", "decdms", "decrad", "decdeg",
+constexpr std::array<std::string_view, 10> kDerivedKeys = {
+    "size",  "endian", "telescope_name", "machine_name", "rahms",
+    "rarad", "radeg",  "decdms",         "decrad",       "decdeg",
 };
+
+struct IdName {
+  std::int64_t id;
+  std::string_view name;
+};
+
+// The names in SIGPROC's aliases.c, then those that other programs use for IDs
+// that it lacks. The same as in the C++ and Rust versions of priwo.
+constexpr std::array<IdName, 21> kTelescopes = {
+    IdName{0, "Fake"},     IdName{1, "Arecibo"}, IdName{2, "Ooty"},
+    IdName{3, "Nancay"},   IdName{4, "Parkes"},  IdName{5, "Jodrell"},
+    IdName{6, "GBT"},      IdName{7, "GMRT"},    IdName{8, "Effelsberg"},
+    IdName{9, "140ft"},    IdName{10, "SRT"},    IdName{11, "LOFAR"},
+    IdName{12, "VLA"},     IdName{20, "CHIME"},  IdName{21, "FAST"},
+    IdName{30, "MWA"},     IdName{40, "NC"},     IdName{41, "NGNC"},
+    IdName{64, "MeerKAT"}, IdName{65, "KAT-7"},  IdName{82, "eMerlin"},
+};
+
+constexpr std::array<IdName, 25> kMachines = {
+    IdName{0, "FAKE"},     IdName{1, "PSPM"},      IdName{2, "WAPP"},
+    IdName{3, "AOFTM"},    IdName{4, "BPP"},       IdName{5, "OOTY"},
+    IdName{6, "SCAMP"},    IdName{7, "GMRTFB"},    IdName{8, "PULSAR2000"},
+    IdName{9, "PARSPEC"},  IdName{10, "BPSR"},     IdName{11, "COBALT"},
+    IdName{12, "PDEV"},    IdName{14, "GMRTNEW"},  IdName{20, "CHIME+PSR"},
+    IdName{30, "MWA-VCS"}, IdName{31, "MWAX-VCS"}, IdName{32, "MWAX-RTB"},
+    IdName{40, "ADU"},     IdName{41, "iTPM"},     IdName{64, "KAT"},
+    IdName{65, "KAT-DC2"}, IdName{82, "loft-e"},   IdName{83, "ROACH"},
+    IdName{88, "AT-PAF"},
+};
+
+std::optional<std::string> NameOf(std::span<const IdName> names,
+                                  std::optional<std::int64_t> id) {
+  if (!id) return std::nullopt;
+  for (const IdName& entry : names) {
+    if (entry.id == *id) return std::string(entry.name);
+  }
+  return "Unknown";
+}
 
 // Reads a length-prefixed string. `what` describes it for error messages.
 StatusOr<std::string> ReadString(InputFile& file, Endian endian) {
@@ -287,6 +327,14 @@ StatusOr<std::string> SerializeHeader(const Header& header) {
   }
   AppendString(out, kEndFlag, endian);
   return out;
+}
+
+std::optional<std::string> TelescopeName(const Header& header) {
+  return NameOf(kTelescopes, header.GetInt("telescope_id"));
+}
+
+std::optional<std::string> MachineName(const Header& header) {
+  return NameOf(kMachines, header.GetInt("machine_id"));
 }
 
 DerivedPosition DerivePosition(const Header& header) {

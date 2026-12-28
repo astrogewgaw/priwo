@@ -90,7 +90,8 @@ def sigproc(path: Path) -> dict:
     else:
         meta, data = priwo.readtim(path)
         order = data
-    derived = {"rahms", "rarad", "radeg", "decdms", "decrad", "decdeg"}
+    derived = {"telescope_name", "machine_name"}
+    derived |= {"rahms", "rarad", "radeg", "decdms", "decrad", "decdeg"}
     header = {k: v for k, v in meta.items() if k not in derived}
     return {"header": header, "data": array(data, order)}
 

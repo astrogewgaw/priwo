@@ -71,6 +71,11 @@ StatusOr<Header> ReadHeader(InputFile& file);
 // Serialises `header`, checking each field's type against the key table.
 StatusOr<std::string> SerializeHeader(const Header& header);
 
+// The names for `telescope_id` and `machine_id`: "Unknown" for an ID that has
+// no name, and nothing if the header has no ID.
+std::optional<std::string> TelescopeName(const Header& header);
+std::optional<std::string> MachineName(const Header& header);
+
 // Sky position derived from `src_raj`/`src_dej` (hhmmss.s / ddmmss.s).
 struct DerivedPosition {
   std::optional<std::string> rahms;

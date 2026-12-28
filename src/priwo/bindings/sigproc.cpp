@@ -52,6 +52,12 @@ nb::dict HeaderToDict(const Header& header) {
   }
   meta["endian"] = std::string(EndianName(header.endian));
   meta["size"] = header.size;
+  if (const auto name = sigproc::TelescopeName(header)) {
+    meta["telescope_name"] = *name;
+  }
+  if (const auto name = sigproc::MachineName(header)) {
+    meta["machine_name"] = *name;
+  }
   const sigproc::DerivedPosition position = sigproc::DerivePosition(header);
   if (position.decdms && position.decrad && position.decdeg) {
     meta["decdms"] = *position.decdms;
@@ -223,9 +229,12 @@ Args:
 Returns:
     The header fields in file order (a FREQUENCY_START/FREQUENCY_END table
     comes back as the list "frequency_table"), followed by the derived keys
-    endian,
-    size (the header length in bytes) and, when the position is present,
-    decdms/decrad/decdeg and rahms/rarad/radeg.
+    endian, size (the header length in bytes), telescope_name and
+    machine_name (when their IDs are present; "Unknown" for an ID without
+    a known name) and, when the position is present, decdms/decrad/decdeg
+    and rahms/rarad/radeg. Programs differ on two IDs, where SIGPROC's own
+    names are used: telescope 9 is "140ft" (ATA in PRESTO), and machine 7
+    is "GMRTFB" (SPIGOT in PRESTO).
 
 Raises:
     TypeError: If path is not a path.
